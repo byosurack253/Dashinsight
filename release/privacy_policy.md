@@ -1,9 +1,11 @@
 # DashInsight privacy policy
 
-Last updated: 2026-10-04
+Last updated: 2026-12-31
 
-DashInsight is an on-device lab console. It processes offer exports and diagnostic data that the operator loads or generates on the device.
+DashInsight is an on-device earnings tracker for delivery drivers. It processes screenshots and earnings details that the driver imports.
 
-Data stays on device. No account login, no background location, no sale of data.
+Data stays on device. No DoorDash or marketplace login, no marketplace automation, no background location, no sale of data.
 
-Replace privacy@dashinsight.local with the publisher address before Play submission.
+OCR runs on device or in the browser. Drivers can review and correct extracted fields before saving.
+
+Replace privacy@dashinsight.local with the publisher address before store submission.

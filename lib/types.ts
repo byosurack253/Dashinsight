@@ -1,0 +1,80 @@
+export type DeliveryStatus = 'completed' | 'cancelled';
+export type DataSource = 'sample' | 'import' | 'manual';
+export type Period = 'day' | 'week' | 'month' | 'year';
+export type MerchantSort = 'earnings' | 'deliveries' | 'tip';
+
+export interface Delivery {
+  id: string;
+  merchant: string;
+  date: string;
+  time: string;
+  basePay: number;
+  tip: number;
+  total: number;
+  status: DeliveryStatus;
+  source: DataSource;
+  notes?: string;
+}
+
+export interface Offer {
+  id: string;
+  date: string;
+  merchant: string;
+  accepted: boolean;
+  deliveryId?: string;
+}
+
+export interface DashSession {
+  id: string;
+  date: string;
+  dashMinutes: number;
+  activeMinutes: number;
+}
+
+export interface Goals {
+  weeklyEarnings: number;
+  weeklyDeliveries: number;
+  dailyEarnings: number;
+}
+
+export interface AppData {
+  deliveries: Delivery[];
+  offers: Offer[];
+  sessions: DashSession[];
+  goals: Goals;
+  sampleLoaded: boolean;
+}
+
+export interface DateRange {
+  start: string;
+  end: string;
+}
+
+export interface ExtractedFields {
+  merchant: string;
+  date: string;
+  time: string;
+  basePay: string;
+  tip: string;
+  total: string;
+  dashTime: string;
+  activeTime: string;
+  rawText: string;
+  imageUri: string;
+}
+
+export interface RangeStats {
+  totalEarnings: number;
+  basePay: number;
+  tips: number;
+  deliveries: number;
+  offers: number;
+  accepted: number;
+  cancelled: number;
+  acceptanceRate: number;
+  completionRate: number;
+  dashMinutes: number;
+  activeMinutes: number;
+  previousEarnings: number;
+  earningsChangePct: number;
+}
