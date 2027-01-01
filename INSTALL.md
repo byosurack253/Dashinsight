@@ -6,7 +6,8 @@ The Android APK from this branch is `DashInsight-1.0.0.apk`.
 
 - Package: `app.dashinsight.local`
 - Version: `1.0.0` (`versionCode` 1)
-- SHA-256: `5fb0c7a841bfedd21b5af661b0bf09918de5e8e7448ef4c524462c73a7c6b7a7`
+- SHA-256: `e16ff80eb6e1bcc5ade71fcf8ba650684cf91bac5b6f4a439888e101ae403c11`
+- Size: 55,943,518 bytes (54 MB), built from `2bb9fcf` with DashInsight Pro
 - ABI: `arm64-v8a`, which covers current Android phones
 - Signed with the local debug keystore so the phone can install it. Android may show a Play Protect warning.
 
