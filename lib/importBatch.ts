@@ -1,7 +1,9 @@
-import { dashAlreadyLoggedLabel, dashDuplicateKey } from './dashKey';
+import { dashAlreadyLoggedLabel, dashDuplicateKey, dashPossibleDuplicateLabel, findDashDuplicate } from './dashKey';
 import { parseMoney, round2 } from './format';
 import type { DashDraft } from './parseDash';
 import type { AppData, DashSession, Delivery } from './types';
+
+export { findDashDuplicate } from './dashKey';
 
 export interface ImportBatchResult {
   next: AppData;
@@ -10,6 +12,7 @@ export interface ImportBatchResult {
   duplicates: number;
   skipped: number;
   ambiguous: number;
+  possibleDuplicates: number;
   notes: string[];
 }
 
@@ -20,18 +23,6 @@ export function exactCents(text: string): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
-function dashLogged(data: AppData, date: string, startTime: string, endTime: string, total: number): boolean {
-  const key = dashDuplicateKey(date, startTime, endTime, total);
-  return (
-    data.sessions.some((session) => {
-      if (session.dashKey === key) return true;
-      const sameDayTotal = session.date === date && (session.total ?? 0).toFixed(2) === total.toFixed(2);
-      const missingTime = !startTime || !endTime || !session.startTime || !session.endTime;
-      return sameDayTotal && missingTime;
-    }) || data.deliveries.some((delivery) => delivery.dashKey === key)
-  );
-}
-
 export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportBatchResult {
   const notes: string[] = [];
   const savedIndexes: number[] = [];
@@ -39,6 +30,7 @@ export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportB
   let duplicates = 0;
   let skipped = 0;
   let ambiguous = 0;
+  let possibleDuplicates = 0;
   let next: AppData = {
     ...latest,
     deliveries: [...latest.deliveries],
@@ -59,7 +51,8 @@ export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportB
       ambiguous += 1;
       notes.push(`Dash ${index + 1} has an ambiguous time and was flagged.`);
     }
-    if (dashLogged(next, draft.date, draft.startTime, draft.endTime, total)) {
+    const match = findDashDuplicate(next, draft.date, draft.startTime, draft.endTime, total);
+    if (match === 'exact') {
       duplicates += 1;
       notes.push(dashAlreadyLoggedLabel(draft.date, draft.startTime, draft.endTime, total));
       return;
@@ -74,7 +67,15 @@ export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportB
     const amounts = single ? [amount] : merchants.map((merchant) => exactCents(merchant.amount));
     if (amounts.includes(null) || amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0) !== amount) {
       skipped += 1;
-      notes.push(`Dash ${index + 1} needs merchant amounts that add up to the total.`);
+      const supplied = amounts.includes(null)
+        ? 'unreadable merchant amounts'
+        : `$${(amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0) / 100).toFixed(2)}`;
+      const delta = amounts.includes(null)
+        ? ''
+        : ` Delta $${((amount - amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0)) / 100).toFixed(2)}.`;
+      notes.push(
+        `Dash ${index + 1} needs merchant amounts that add up to the total. Kept dash total $${total.toFixed(2)} and merchant sum ${supplied}.${delta}`,
+      );
       return;
     }
 
@@ -106,6 +107,7 @@ export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportB
       basePay: parseMoney(draft.basePay) || undefined,
       tip: parseMoney(draft.tip) || undefined,
       dashKey: key,
+      ...(match === 'possible' ? { possibleDuplicate: true } : {}),
     };
 
     next = {
@@ -115,7 +117,11 @@ export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportB
     };
     saved += 1;
     savedIndexes.push(index);
+    if (match === 'possible') {
+      possibleDuplicates += 1;
+      notes.push(dashPossibleDuplicateLabel(draft.date, draft.startTime, draft.endTime, total));
+    }
   });
 
-  return { next, saved, savedIndexes, duplicates, skipped, ambiguous, notes };
+  return { next, saved, savedIndexes, duplicates, skipped, ambiguous, possibleDuplicates, notes };
 }

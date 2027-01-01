@@ -16,7 +16,9 @@ export default function OrderDetailScreen() {
   const order = data.deliveries.find((item) => item.id === id);
   const session = order?.dashKey ? data.sessions.find((item) => item.dashKey === order.dashKey) : undefined;
   const dashOrders = order?.dashKey ? data.deliveries.filter((item) => item.dashKey === order.dashKey) : order ? [order] : [];
-  const dashTotal = session?.total ?? dashOrders.reduce((sum, item) => sum + item.total, 0);
+  const deliverySum = dashOrders.reduce((sum, item) => sum + item.total, 0);
+  const dashTotal = session?.total ?? deliverySum;
+  const dashDelta = session?.total !== undefined ? Math.round((session.total - deliverySum) * 100) / 100 : 0;
   const dashBase = session?.basePay ?? dashOrders.reduce((sum, item) => sum + item.basePay, 0);
   const dashTips = session?.tip ?? dashOrders.reduce((sum, item) => sum + item.tip, 0);
   const activeMinutes = session?.activeMinutes || order?.minutes || 0;
@@ -52,6 +54,12 @@ export default function OrderDetailScreen() {
           <Text style={styles.line}>DoorDash base pay {dashBase ? money(dashBase) : 'not listed separately'}</Text>
           <Text style={styles.line}>Customer tips {dashTips ? money(dashTips) : 'not listed separately'}</Text>
           <Text style={styles.line}>Total {money(dashTotal)}</Text>
+          {session?.possibleDuplicate ? <Text style={styles.line}>Possible duplicate flagged for review.</Text> : null}
+          {dashDelta !== 0 ? (
+            <Text style={styles.line}>
+              Accepted dash total {money(dashTotal)}; delivery sum {money(deliverySum)}; delta {money(dashDelta)}
+            </Text>
+          ) : null}
           <Text style={styles.line}>Active time {activeMinutes ? hoursMinutes(activeMinutes) : 'not recorded'}</Text>
           <Text style={styles.line}>Dash time {dashMinutes ? hoursMinutes(dashMinutes) : 'not recorded'}</Text>
           <Text style={styles.line}>Hourly from active time {hourly(dashTotal, activeMinutes)}</Text>

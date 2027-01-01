@@ -9,6 +9,7 @@ This branch reconciles import recovery with the versioned storage architecture. 
 - [x] Keep unsuccessful drafts after a partial save. Keep every draft after a failed save.
 - [x] Publish earnings only after write and readback. A failed readback means the outcome is unknown.
 - [x] Restrict restore to the destination account and reject mixed-account backup content.
+- [x] Restore into a missing, empty, or goals-only account after confirmation. Occupied accounts keep both originals.
 - [ ] Verify on a spare Android device, including persistence after force-stop.
 
 ## Regression checks

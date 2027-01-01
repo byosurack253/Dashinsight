@@ -36,7 +36,7 @@ const delivery = shape(
 );
 const session = shape(
   { id, date: str, dashMinutes: positiveOrZero, activeMinutes: positiveOrZero },
-  { ...times, total: num, basePay: num, tip: num },
+  { ...times, total: num, basePay: num, tip: num, possibleDuplicate: bool },
 );
 const offer = shape({ id, date: str, merchant: str, accepted: bool }, { deliveryId: str });
 const goals = shape(

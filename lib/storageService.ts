@@ -1,7 +1,12 @@
 import { emptyData } from './seed';
 import type { AppData } from './types';
 import type { Backend, Tx } from './storageBackend';
-import { accountSlots, assertAccountId, isCredentialKey } from './storageKeys';
+import {
+  accountSlots,
+  isCredentialKey,
+  isRecognizedSlot,
+  parseAccountKey,
+} from './storageKeys';
 import { encodeEnvelope, parseAndValidate, previewLegacy, type Read } from './storageSchema';
 
 export type { Read } from './storageSchema';
@@ -195,10 +200,17 @@ export async function createEmptyAccount(db: Backend, accountId: string, current
   return commitAccount(db, accountId, current, { kind: 'create', data: emptyData() });
 }
 
+function ownedRecognizedKeys(keys: string[], accountId: string): string[] {
+  return keys.filter((key) => {
+    const parsed = parseAccountKey(key);
+    return parsed?.accountId === accountId && isRecognizedSlot(parsed.suffix) && !isCredentialKey(key);
+  });
+}
+
 export async function exportAccount(db: Backend, accountId: string): Promise<Record<string, string>> {
   const slots = accountSlots(accountId);
   return db.transact(slots.prefix, async (tx) => {
-    const keys = (await tx.keys(slots.prefix)).filter((key) => key.startsWith(slots.prefix) && !isCredentialKey(key)).sort();
+    const keys = ownedRecognizedKeys(await tx.keys(slots.prefix), accountId).sort();
     const dump: Record<string, string> = {};
     for (const key of keys) {
       const raw = await tx.readRaw(key);
@@ -208,36 +220,90 @@ export async function exportAccount(db: Backend, accountId: string): Promise<Rec
   });
 }
 
-function dumpAccountId(key: string): string | null {
-  const match = /^dashinsight\.account\.([^.]+)\./.exec(key);
-  return match?.[1] ?? null;
+interface PlannedRestore {
+  sourceId: string;
+  writes: [string, string][];
+  payload: AppData;
 }
 
-function plannedRestoreWrites(accountId: string, dump: Record<string, string>): [string, string][] {
+function plannedRestoreWrites(accountId: string, dump: Record<string, string>): PlannedRestore {
   const destination = accountSlots(accountId);
   const sourceIds = new Set<string>();
   const writes: [string, string][] = [];
+  let versionedRaw: string | null = null;
   for (const [key, raw] of Object.entries(dump)) {
-    if (isCredentialKey(key)) continue;
-    const sourceId = dumpAccountId(key);
-    if (!sourceId) throw new Error('Restore rejected: backup contains a non-account key');
-    assertAccountId(sourceId);
-    sourceIds.add(sourceId);
+    if (typeof raw !== 'string') throw new Error('Restore rejected: backup records must be strings');
+    if (isCredentialKey(key)) throw new Error('Restore rejected: backup contains a credential field');
+    const parsed = parseAccountKey(key);
+    if (!parsed || !isRecognizedSlot(parsed.suffix)) {
+      throw new Error('Restore rejected: backup contains an unrecognized slot');
+    }
+    sourceIds.add(parsed.accountId);
     writes.push([key, raw]);
+    if (parsed.suffix === 'v2') versionedRaw = raw;
   }
   if (!writes.length) throw new Error('Restore rejected: backup has no account records');
   if (sourceIds.size !== 1) throw new Error('Restore rejected: mixed-account backup');
-  const source = accountSlots([...sourceIds][0]!);
-  return writes.map(([key, raw]) => {
-    if (!key.startsWith(source.prefix + '.')) {
-      throw new Error('Restore rejected: key is outside the source account');
-    }
-    const rewritten = destination.prefix + key.slice(source.prefix.length);
-    if (!rewritten.startsWith(destination.prefix + '.')) {
-      throw new Error('Restore rejected: key is outside the destination account');
-    }
-    return [rewritten, raw];
-  });
+  const sourceId = [...sourceIds][0]!;
+  if (versionedRaw === null) throw new Error('Restore rejected: legacy-only backups stay in raw recovery');
+  let envelope: unknown;
+  try {
+    envelope = JSON.parse(versionedRaw);
+  } catch {
+    throw new Error('Restore rejected: versioned record is not valid JSON');
+  }
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) {
+    throw new Error('Restore rejected: versioned record has an invalid shape');
+  }
+  const schemaVersion = (envelope as { schemaVersion?: unknown }).schemaVersion;
+  if (schemaVersion !== 1) throw new Error('Restore rejected: unsupported schema version');
+  const parsed = parseAndValidate(versionedRaw);
+  if (parsed.status !== 'ok') throw new Error('Restore rejected: versioned record failed validation');
+  const source = accountSlots(sourceId);
+  return {
+    sourceId,
+    payload: parsed.data,
+    writes: writes.map(([key, raw]) => {
+      const owned = parseAccountKey(key);
+      if (!owned || owned.accountId !== sourceId || !key.startsWith(source.prefix)) {
+        throw new Error('Restore rejected: key is outside the source account');
+      }
+      const rewritten = destination.prefix + owned.suffix;
+      if (parseAccountKey(rewritten)?.accountId !== accountId) {
+        throw new Error('Restore rejected: key is outside the destination account');
+      }
+      return [rewritten, raw];
+    }),
+  };
+}
+
+function sameGoals(left: AppData['goals'], right: AppData['goals']): boolean {
+  return (
+    left.weeklyEarnings === right.weeklyEarnings &&
+    left.weeklyDeliveries === right.weeklyDeliveries &&
+    left.dailyEarnings === right.dailyEarnings &&
+    left.costPerMile === right.costPerMile
+  );
+}
+
+async function destinationRestoreMode(
+  tx: Tx,
+  accountId: string,
+): Promise<{ kind: 'fresh' } | { kind: 'goals'; goals: AppData['goals'] }> {
+  const slots = accountSlots(accountId);
+  const owned = ownedRecognizedKeys(await tx.keys(slots.prefix), accountId);
+  const existing = await readAccount(tx, accountId);
+  if (existing.status === 'missing' && owned.length === 0) return { kind: 'fresh' };
+  if (existing.status !== 'ok') throw new Error('Restore requires an empty destination account');
+  if (owned.some((key) => parseAccountKey(key)?.suffix !== 'v2')) {
+    throw new Error('Restore cannot overwrite histories, markers, or archives');
+  }
+  const data = existing.data;
+  if (data.deliveries.length || data.sessions.length || data.offers.length || data.sampleLoaded) {
+    throw new Error('Restore requires an empty destination account');
+  }
+  if (sameGoals(data.goals, emptyData().goals)) return { kind: 'fresh' };
+  return { kind: 'goals', goals: data.goals };
 }
 
 export async function restoreAccount(
@@ -254,12 +320,19 @@ export async function restoreAccount(
   await serialize(slots.prefix, async () => {
     check();
     await db.transact(slots.prefix, async (tx) => {
-      const existing = await readAccount(tx, accountId);
-      if (existing.status !== 'missing') throw new Error('Restore requires a disposable empty account');
-      for (const [rewritten, raw] of planned) {
+      const mode = await destinationRestoreMode(tx, accountId);
+      const writes = planned.writes.map(([key, raw]) => {
+        if (mode.kind === 'goals' && key === slots.versioned) {
+          return [key, encodeEnvelope({ ...planned.payload, goals: mode.goals })] as [string, string];
+        }
+        return [key, raw] as [string, string];
+      });
+      for (const [rewritten, raw] of writes) {
         await tx.put(rewritten, raw);
         if ((await tx.readRaw(rewritten)) !== raw) throw new Error('Restore mismatch');
       }
+      const loaded = await readAccount(tx, accountId);
+      if (loaded.status !== 'ok') throw new Error('Restore rejected: restored account failed validation');
       check();
     });
   });

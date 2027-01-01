@@ -3,7 +3,7 @@ import { StorageGate, emptyRecoveryData } from '@/components/StorageGate';
 import { useAuth } from '@/context/AuthProvider';
 import { rangeForPeriod, toISODate } from '@/lib/dates';
 import { orderTimestamp, readHotspotOptIn, shareHotspotReport } from '@/lib/hotspots';
-import { dashDuplicateKey } from '@/lib/dashKey';
+import { dashDuplicateKey, findDashDuplicate } from '@/lib/dashKey';
 import { reduceImportBatch, type ImportBatchResult } from '@/lib/importBatch';
 import { emptyData } from '@/lib/seed';
 import {
@@ -12,6 +12,7 @@ import {
   loadAccountData,
   migrateAccountData,
   recoverAccountData,
+  restoreAccountData,
   updateAccountData,
   type Read,
 } from '@/lib/storage';
@@ -38,6 +39,8 @@ interface AppContextValue {
   }) => Promise<'saved' | 'duplicate'>;
   importBatch: (drafts: DashDraft[]) => Promise<ImportBatchResult>;
   dashLogged: (date: string, startTime: string, endTime: string, total: number) => boolean;
+  dashMatch: (date: string, startTime: string, endTime: string, total: number) => 'exact' | 'possible' | 'none';
+  restoreDump: (dump: Record<string, string>) => Promise<void>;
   updateGoals: (goals: Goals) => Promise<void>;
   clearEarnings: () => Promise<void>;
 }
@@ -176,18 +179,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [persist, session],
   );
 
-  const dashLogged = useCallback(
+  const dashMatch = useCallback(
     (date: string, startTime: string, endTime: string, total: number) => {
-      if (!data) return false;
-      const key = dashDuplicateKey(date, startTime, endTime, total);
-      return data.sessions.some((item) => {
-        if (item.dashKey === key) return true;
-        const sameDayTotal = item.date === date && (item.total ?? 0).toFixed(2) === total.toFixed(2);
-        const missingTime = !startTime || !endTime || !item.startTime || !item.endTime;
-        return sameDayTotal && missingTime;
-      }) || data.deliveries.some((delivery) => delivery.dashKey === key);
+      if (!data) return 'none' as const;
+      return findDashDuplicate(data, date, startTime, endTime, total);
     },
     [data],
+  );
+
+  const dashLogged = useCallback(
+    (date: string, startTime: string, endTime: string, total: number) => dashMatch(date, startTime, endTime, total) === 'exact',
+    [dashMatch],
   );
 
   const importDash = useCallback(
@@ -202,10 +204,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       let result: 'saved' | 'duplicate' = 'saved';
       await persist((latest) => {
         const key = dashDuplicateKey(input.date, input.startTime, input.endTime, input.total);
-        const already =
-          latest.sessions.some((item) => item.dashKey === key) ||
-          latest.deliveries.some((delivery) => delivery.dashKey === key);
-        if (already) {
+        const match = findDashDuplicate(latest, input.date, input.startTime, input.endTime, input.total);
+        if (match === 'exact') {
           result = 'duplicate';
           return latest;
         }
@@ -215,7 +215,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           startTime: input.startTime,
           endTime: input.endTime,
         }));
-        const sessions = input.session ? [{ ...input.session, dashKey: key }, ...latest.sessions] : latest.sessions;
+        const sessions = input.session
+          ? [{ ...input.session, dashKey: key, ...(match === 'possible' ? { possibleDuplicate: true } : {}) }, ...latest.sessions]
+          : latest.sessions;
         return {
           ...latest,
           deliveries: [...deliveries, ...latest.deliveries],
@@ -262,6 +264,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await persist(() => emptyData());
   }, [persist]);
 
+  const restoreDump = useCallback(
+    async (dump: Record<string, string>) => {
+      const captured = guardRef.current.capture();
+      const accountId = captured.accountId;
+      if (!accountId || !guardRef.current.isCurrent(captured)) throw new Error('Read only');
+      if (writingRef.current) throw new Error('Storage busy');
+      writingRef.current = true;
+      try {
+        await restoreAccountData(accountId, dump, () => guardRef.current.isCurrent(captured));
+        if (!guardRef.current.isCurrent(captured)) return;
+        await loadCaptured();
+      } finally {
+        writingRef.current = false;
+      }
+    },
+    [loadCaptured],
+  );
+
   const retry = useCallback(() => {
     guardRef.current.retry();
     void loadCaptured();
@@ -280,10 +300,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       importDash,
       importBatch,
       dashLogged,
+      dashMatch,
+      restoreDump,
       updateGoals,
       clearEarnings,
     };
-  }, [ready, data, read.status, range, period, setPeriod, addDeliveries, importDash, importBatch, dashLogged, updateGoals, clearEarnings]);
+  }, [ready, data, read.status, range, period, setPeriod, addDeliveries, importDash, importBatch, dashLogged, dashMatch, restoreDump, updateGoals, clearEarnings]);
 
   if (!authReady) return null;
   if (!session) {
@@ -306,9 +328,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
               duplicates: 0,
               skipped: 0,
               ambiguous: 0,
+              possibleDuplicates: 0,
               notes: [],
             }),
             dashLogged: () => false,
+            dashMatch: () => 'none',
+            restoreDump: async () => undefined,
             updateGoals: async () => undefined,
             clearEarnings: async () => undefined,
           }}

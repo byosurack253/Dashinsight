@@ -5,7 +5,7 @@ import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextIn
 import { Card, Header, PrimaryButton, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
-import { dashAlreadyLoggedLabel } from '@/lib/dashKey';
+import { dashAlreadyLoggedLabel, dashPossibleDuplicateLabel } from '@/lib/dashKey';
 import { parseMoney } from '@/lib/format';
 import { recognizeDashImage } from '@/lib/ocr';
 import type { DashDraft } from '@/lib/parseDash';
@@ -13,7 +13,7 @@ import type { DashDraft } from '@/lib/parseDash';
 export default function ImportScreen() {
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
-  const { importBatch, dashLogged } = useApp();
+  const { importBatch, dashLogged, dashMatch } = useApp();
   const [images, setImages] = useState<string[]>([]);
   const [extracting, setExtracting] = useState(false);
   const [drafts, setDrafts] = useState<DashDraft[]>([]);
@@ -79,7 +79,7 @@ export default function ImportScreen() {
       setDrafts(remaining);
       setImages([...new Set(remaining.map((row) => row.imageUri).filter(Boolean))]);
       const savedNote = report.saved ? `Logged ${report.saved} dash${report.saved === 1 ? '' : 'es'}.` : '';
-      const countNote = `Saved ${report.saved}, duplicates ${report.duplicates}, skipped ${report.skipped}, ambiguous ${report.ambiguous}.`;
+      const countNote = `Saved ${report.saved}, duplicates ${report.duplicates}, possible duplicates ${report.possibleDuplicates}, skipped ${report.skipped}, ambiguous ${report.ambiguous}.`;
       setMessage([savedNote, countNote, ...report.notes].filter(Boolean).join('\n') || 'Nothing new was logged.');
     } catch (error) {
       setMessage(
@@ -123,11 +123,15 @@ export default function ImportScreen() {
         {extracting ? <ActivityIndicator color={colors.red} /> : null}
         {drafts.map((draft, index) => {
           const total = parseMoney(draft.total);
+          const match = draft.date && total ? dashMatch(draft.date, draft.startTime, draft.endTime, total) : 'none';
           const duplicate = Boolean(draft.date && total && dashLogged(draft.date, draft.startTime, draft.endTime, total));
           return (
             <Card key={`${draft.imageUri}-${index}`}>
               <Text style={styles.reviewTitle}>{draft.reimbursement ? 'Reimbursement' : draft.inProgress ? 'Dash so far' : 'Dash'}</Text>
               {duplicate ? <Text style={styles.warn}>{dashAlreadyLoggedLabel(draft.date, draft.startTime, draft.endTime, total)}</Text> : null}
+              {match === 'possible' ? (
+                <Text style={styles.warn}>{dashPossibleDuplicateLabel(draft.date, draft.startTime, draft.endTime, total)}</Text>
+              ) : null}
               <Field label="Date" value={draft.date} onChange={(date) => updateDraft(index, { date })} />
               <Field label="Start time" value={draft.startTime} onChange={(startTime) => updateDraft(index, { startTime })} />
               <Field label="End time" value={draft.endTime} onChange={(endTime) => updateDraft(index, { endTime })} />
