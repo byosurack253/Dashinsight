@@ -1,11 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Text, View } from 'react-native';
 import { useAuth } from '@/context/AuthProvider';
 import { rangeForPeriod, toISODate } from '@/lib/dates';
 import { orderTimestamp, readHotspotOptIn, shareHotspotReport } from '@/lib/hotspots';
-import { clearAllData, loadData, saveData } from '@/lib/storage';
+import { loadData, saveData } from '@/lib/storage';
 import { emptyData } from '@/lib/seed';
-import { dashDuplicateKey } from '@/lib/dashKey';
-import type { AppData, DashSession, DateRange, Delivery, Goals, Period } from '@/lib/types';
+import { alreadyLogged, prepareBatch } from '@/lib/importBatch';
+import type { DashDraft } from '@/lib/parseDash';
+import type { AppData, DateRange, Delivery, Goals, Period } from '@/lib/types';
 
 interface AppContextValue {
   ready: boolean;
@@ -15,14 +17,7 @@ interface AppContextValue {
   setPeriod: (period: Period) => void;
   setRange: (range: DateRange) => void;
   addDeliveries: (deliveries: Delivery[]) => Promise<void>;
-  importDash: (input: {
-    deliveries: Delivery[];
-    session?: DashSession;
-    date: string;
-    startTime: string;
-    endTime: string;
-    total: number;
-  }) => Promise<'saved' | 'duplicate'>;
+  importBatch: (drafts: DashDraft[]) => Promise<{ saved: number[]; notes: string[] }>;
   dashLogged: (date: string, startTime: string, endTime: string, total: number) => boolean;
   updateGoals: (goals: Goals) => Promise<void>;
   clearEarnings: () => Promise<void>;
@@ -36,40 +31,74 @@ function currentWeek(): DateRange {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const { ready: authReady, session } = useAuth();
+  if (!authReady) return null;
+  const accountId = session?.accountId ?? null;
+  return <AccountData key={accountId ?? 'signed-out'} accountId={accountId}>{children}</AccountData>;
+}
+
+function AccountData({ accountId, children }: { accountId: string | null; children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<AppData | null>(null);
   const [period, setPeriodState] = useState<Period>('week');
   const [range, setRangeState] = useState<DateRange>(currentWeek);
   const [anchor, setAnchor] = useState(toISODate(new Date()));
+  // Always the newest data, even inside a loop that runs before React re-renders.
+  const dataRef = useRef<AppData | null>(null);
+
+  const apply = useCallback((next: AppData) => {
+    dataRef.current = next;
+    setData(next);
+  }, []);
+
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const setRange = useCallback((next: DateRange) => {
     setRangeState(next);
     setAnchor(next.end);
   }, []);
 
+  const writing = useRef(false);
   useEffect(() => {
-    if (!authReady) return;
-    if (!session) {
-      setData(emptyData());
+    let active = true;
+    if (!accountId) {
+      apply(emptyData());
       setReady(true);
-      return;
-    }
-    setReady(false);
-    loadData()
-      .then((loaded) => {
-        setData(loaded);
+    } else {
+      loadData(accountId).then((loaded) => {
+        if (!active) return;
+        apply(loaded);
         setReady(true);
-      })
-      .catch(() => {
-        setData(emptyData());
-        setReady(true);
+      }).catch(() => {
+        if (!active) return;
+        dataRef.current = null;
+        setData(null);
+        setLoadFailed(true);
       });
-  }, [authReady, session]);
+    }
+    return () => {
+      active = false;
+      dataRef.current = null;
+    };
+  }, [accountId, apply]);
 
   const persist = useCallback(async (next: AppData) => {
-    setData(next);
-    await saveData(next);
-  }, []);
+    if (!accountId || !dataRef.current || writing.current) throw new Error('Storage unavailable or busy.');
+    writing.current = true;
+    try {
+      await saveData(next, accountId);
+      if (!dataRef.current) throw new Error('Account changed.');
+      apply(next);
+    } catch (error) {
+      // A failed confirmation may follow a successful write. Reload before retrying.
+      if (dataRef.current) {
+        dataRef.current = null;
+        setLoadFailed(true);
+      }
+      throw error;
+    } finally {
+      writing.current = false;
+    }
+  }, [accountId, apply]);
 
   const setPeriod = useCallback(
     (next: Period) => {
@@ -81,7 +110,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const addDeliveries = useCallback(
     async (deliveries: Delivery[]) => {
-      if (!data) return;
+      const data = dataRef.current;
+      if (!data) throw new Error('Earnings unavailable.');
       const offers = deliveries.map((delivery, index) => ({
         id: `imp-off-${Date.now()}-${index}`,
         date: delivery.date,
@@ -95,75 +125,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
         offers: [...offers, ...data.offers],
         sampleLoaded: false,
       });
-      if (session && (await readHotspotOptIn(session.accountId))) {
+      if (accountId && (await readHotspotOptIn(accountId))) {
         for (const delivery of deliveries) {
           if (!delivery.area) continue;
           await shareHotspotReport(delivery.area, orderTimestamp(delivery.date, delivery.time));
         }
       }
     },
-    [data, persist, session],
+    [persist, accountId],
   );
 
   const dashLogged = useCallback(
-    (date: string, startTime: string, endTime: string, total: number) => {
-      if (!data) return false;
-      const key = dashDuplicateKey(date, startTime, endTime, total);
-      return data.sessions.some((session) => {
-        if (session.dashKey === key) return true;
-        const sameDayTotal = session.date === date && (session.total ?? 0).toFixed(2) === total.toFixed(2);
-        const missingTime = !startTime || !endTime || !session.startTime || !session.endTime;
-        return sameDayTotal && missingTime;
-      }) || data.deliveries.some((delivery) => delivery.dashKey === key);
-    },
+    (date: string, start: string, end: string, total: number) =>
+      data ? alreadyLogged(data, date, start, end, total) : false,
     [data],
   );
 
-  const importDash = useCallback(
-    async (input: {
-      deliveries: Delivery[];
-      session?: DashSession;
-      date: string;
-      startTime: string;
-      endTime: string;
-      total: number;
-    }) => {
-      if (!data) return 'duplicate' as const;
-      const key = dashDuplicateKey(input.date, input.startTime, input.endTime, input.total);
-      if (dashLogged(input.date, input.startTime, input.endTime, input.total)) return 'duplicate' as const;
-      const deliveries = input.deliveries.map((delivery) => ({ ...delivery, dashKey: key, startTime: input.startTime, endTime: input.endTime }));
-      const offers = deliveries.map((delivery, index) => ({
-        id: `imp-off-${Date.now()}-${index}`,
-        date: delivery.date,
-        merchant: delivery.merchant,
-        accepted: true,
-        deliveryId: delivery.id,
-      }));
-      const sessions = input.session ? [{ ...input.session, dashKey: key }, ...data.sessions] : data.sessions;
-      await persist({
-        ...data,
-        deliveries: [...deliveries, ...data.deliveries],
-        offers: [...offers, ...data.offers],
-        sessions,
-        sampleLoaded: false,
-      });
-      return 'saved' as const;
-    },
-    [data, persist, dashLogged],
-  );
+  const importBatch = useCallback(async (drafts: DashDraft[]) => {
+    if (!dataRef.current) throw new Error('Earnings unavailable.');
+    const { next, saved, notes } = prepareBatch(dataRef.current, drafts);
+    if (saved.length) await persist(next);
+    return { saved, notes };
+  }, [persist]);
 
   const updateGoals = useCallback(
     async (goals: Goals) => {
-      if (!data) return;
+      const data = dataRef.current;
+      if (!data) throw new Error('Earnings unavailable.');
       await persist({ ...data, goals });
     },
     [data, persist],
   );
 
   const clearEarnings = useCallback(async () => {
-    const empty = await clearAllData();
-    setData(empty);
-  }, []);
+    await persist(emptyData());
+  }, [persist]);
 
   const value = useMemo<AppContextValue | null>(() => {
     if (!data) return null;
@@ -175,13 +171,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPeriod,
       setRange,
       addDeliveries,
-      importDash,
+      importBatch,
       dashLogged,
       updateGoals,
       clearEarnings,
     };
-  }, [ready, data, range, period, setPeriod, addDeliveries, importDash, dashLogged, updateGoals, clearEarnings]);
+  }, [ready, data, range, period, setPeriod, addDeliveries, importBatch, dashLogged, updateGoals, clearEarnings]);
 
+  if (loadFailed) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#0B0B0B' }}>
+        <Text style={{ color: '#FFFFFF', fontSize: 16 }}>
+          Could not load or confirm your earnings. Saving is paused. Reopen the app to check your records. Do not uninstall it or
+          clear its data.
+        </Text>
+      </View>
+    );
+  }
   if (!value) return null;
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
