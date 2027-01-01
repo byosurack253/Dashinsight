@@ -2,23 +2,27 @@
 
 This build is for sideloading. It is not a Play Store or App Store release.
 
-The Android APK from this branch is `DashInsight-1.0.0.apk`.
+The Android APK from this branch is `DashInsight-1.1.0.apk`.
 
-Download: https://github.com/byosurack253/Dashinsight/releases/download/android-1.0.0/DashInsight-1.0.0.apk
+Download: https://github.com/byosurack253/Dashinsight/releases/download/android-1.1.0/DashInsight-1.1.0.apk
 
 - Package: `app.dashinsight.local`
-- Version: `1.0.0` (`versionCode` 1)
-- SHA-256: `08f67e97a1e5fb9601f36c3eb95ed61206477ada112ea534fc944a95de66443c`
-- Size: 28,909,122 bytes (28 MB), smaller arm64 release build with on-device photo reading
+- Version: `1.1.0` (`versionCode` 2)
+- SHA-256: `c4104a1e8ae3f05351f1e5a6e4051e0e377ff0795dfa0958d51f6c76568cc894`
+- Size: 28,909,334 bytes (28 MB), arm64 release build with on-device photo reading
 - ABI: `arm64-v8a`, which covers current Android phones
 - Native libraries are compressed in the APK. Release minify and resource shrinking are on.
 - Signed with the local debug keystore so the phone can install it. Android may show a Play Protect warning.
 
+This 1.1.0 APK includes the earnings tracker work after 1.0.0: empty first launch, email accounts, photo import of DoorDash screens, pay breakdowns, offer scan, live capture, and Pro screens. The previous 1.0.0 APK stays at https://github.com/byosurack253/Dashinsight/releases/download/android-1.0.0/DashInsight-1.0.0.apk
+
 `TOMTOM_API_KEY` is not in the APK. Scan Offer still scores when traffic is unavailable, and it says traffic was not included.
+
+Google sign-in, TomTom traffic, and shared hotspots on the phone need a public HTTPS server the APK can call. The hosted DashInsight app is still private, so this APK does not bake in a server URL. Email accounts still work offline on the phone.
 
 ## Android
 
-1. Copy `DashInsight-1.0.0.apk` onto the phone, or download it onto the phone.
+1. Copy `DashInsight-1.1.0.apk` onto the phone, or download it onto the phone.
 2. Open the APK from Files, Chrome, or Drive.
 3. If Android blocks the install, open Settings and allow installs from the app that opened the APK.
 4. Tap Install. If Play Protect asks, choose to install anyway only if you trust this build.
