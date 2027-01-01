@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createEmailAccount, signInEmail, signInProvider, type Session } from '@/lib/accounts';
 import { clearSessionRaw, readSessionRaw, writeSessionRaw } from '@/lib/sessionStore';
-import { setStorageAccount } from '@/lib/storage';
 
 interface AuthContextValue {
   ready: boolean;
@@ -20,7 +19,6 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 async function persistSession(session: Session | null) {
-  setStorageAccount(session?.accountId ?? null);
   if (session) await writeSessionRaw(JSON.stringify(session));
   else await clearSessionRaw();
 }
@@ -30,17 +28,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     readSessionRaw()
       .then((raw) => {
-        if (!raw) return;
+        if (cancelled || !raw) return;
         const parsed = JSON.parse(raw) as Session;
-        if (parsed?.accountId) {
-          setStorageAccount(parsed.accountId);
-          setSession(parsed);
-        }
+        if (parsed?.accountId) setSession(parsed);
       })
       .catch(() => undefined)
-      .finally(() => setReady(true));
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const createAccount = useCallback(async (email: string, password: string) => {
