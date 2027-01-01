@@ -1,87 +1,96 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { emptyData } from './seed';
 import type { AppData } from './types';
+import type { Backend } from './storageBackend';
+import { createSqliteBackend, type SqliteLike } from './storageSqliteBackend';
+import {
+  commitAccount,
+  createEmptyAccount,
+  exportAccount,
+  loadAccount,
+  previewLegacyRecord,
+  restoreAccount,
+  type Read,
+} from './storageService';
 
-let activeAccountId: string | null = null;
+export type { Read };
+export { previewLegacyRecord };
 
-export function setStorageAccount(accountId: string | null) {
-  activeAccountId = accountId;
-}
+let backendPromise: Promise<Backend> | null = null;
 
-function storageKey() {
-  return activeAccountId ? `dashinsight.account.${activeAccountId}.v1` : 'dashinsight.account.signed-out.v1';
-}
-
-type SqliteDb = {
-  execAsync: (sql: string) => Promise<void>;
-  runAsync: (sql: string, params?: unknown[]) => Promise<unknown>;
-  getFirstAsync: <T>(sql: string, params?: unknown[]) => Promise<T | null>;
-};
-
-let sqliteDb: SqliteDb | null = null;
-
-async function getSqlite(): Promise<SqliteDb | null> {
-  if (Platform.OS === 'web') return null;
-  if (sqliteDb) return sqliteDb;
+async function openNativeBackend(): Promise<Backend> {
+  if (Platform.OS === 'web') {
+    throw new Error('Native SQLite storage is not used on web');
+  }
   const SQLite = await import('expo-sqlite');
-  const db = await SQLite.openDatabaseAsync('dashinsight.db');
-  await db.execAsync(`
-    CREATE TABLE IF NOT EXISTS kv (
-      key TEXT PRIMARY KEY NOT NULL,
-      value TEXT NOT NULL
-    );
-  `);
-  sqliteDb = db as unknown as SqliteDb;
-  return sqliteDb;
+  const db = (await SQLite.openDatabaseAsync('dashinsight.db')) as unknown as SqliteLike;
+  return createSqliteBackend(db);
 }
 
-async function readRaw(): Promise<string | null> {
-  const db = await getSqlite();
-  if (db) {
-    const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', [storageKey()]);
-    return row?.value ?? null;
+export async function getBackend(): Promise<Backend> {
+  if (!backendPromise) {
+    backendPromise = openNativeBackend().catch((error) => {
+      backendPromise = null;
+      throw error;
+    });
   }
-  return AsyncStorage.getItem(storageKey());
+  return backendPromise;
 }
 
-async function writeRaw(value: string): Promise<void> {
-  const db = await getSqlite();
-  if (db) {
-    await db.runAsync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', [storageKey(), value]);
-    return;
-  }
-  await AsyncStorage.setItem(storageKey(), value);
+async function withBackend<T>(fn: (db: Backend) => Promise<T>): Promise<T> {
+  return fn(await getBackend());
 }
 
-export async function loadData(): Promise<AppData> {
-  const raw = await readRaw();
-  if (!raw) {
-    const empty = emptyData();
-    await saveData(empty);
-    return empty;
-  }
+export async function loadAccountData(accountId: string): Promise<Read> {
   try {
-    const parsed = JSON.parse(raw) as AppData;
-    if (parsed.sampleLoaded) {
-      const empty = emptyData();
-      await saveData(empty);
-      return empty;
-    }
-    return parsed;
-  } catch {
-    const empty = emptyData();
-    await saveData(empty);
-    return empty;
+    return await withBackend((db) => loadAccount(db, accountId));
+  } catch (error) {
+    return { status: 'unavailable', error };
   }
 }
 
-export async function saveData(data: AppData): Promise<void> {
-  await writeRaw(JSON.stringify({ ...data, sampleLoaded: false }));
+export async function createAccountData(accountId: string, current: () => boolean, data?: AppData): Promise<string> {
+  return withBackend((db) =>
+    data
+      ? commitAccount(db, accountId, current, { kind: 'create', data })
+      : createEmptyAccount(db, accountId, current),
+  );
 }
 
-export async function clearAllData(): Promise<AppData> {
-  const empty = emptyData();
-  await saveData(empty);
-  return empty;
+export async function updateAccountData(
+  accountId: string,
+  current: () => boolean,
+  apply: (latest: AppData) => AppData,
+): Promise<string> {
+  return withBackend((db) => commitAccount(db, accountId, current, { kind: 'update', apply }));
+}
+
+export async function migrateAccountData(
+  accountId: string,
+  current: () => boolean,
+  expectedRaw: string,
+): Promise<string> {
+  return withBackend((db) => commitAccount(db, accountId, current, { kind: 'migrate', expectedRaw, confirmed: true }));
+}
+
+export async function recoverAccountData(
+  accountId: string,
+  current: () => boolean,
+  expectedRaw: string,
+  data: AppData,
+): Promise<string> {
+  return withBackend((db) =>
+    commitAccount(db, accountId, current, { kind: 'recover', expectedRaw, data, confirmed: true }),
+  );
+}
+
+export async function exportAccountData(accountId: string): Promise<Record<string, string>> {
+  return withBackend((db) => exportAccount(db, accountId));
+}
+
+export async function restoreAccountData(
+  accountId: string,
+  dump: Record<string, string>,
+  current: () => boolean,
+): Promise<void> {
+  return withBackend((db) => restoreAccount(db, accountId, dump, current));
 }

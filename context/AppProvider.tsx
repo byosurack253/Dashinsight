@@ -1,11 +1,24 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { StorageGate, emptyRecoveryData } from '@/components/StorageGate';
 import { useAuth } from '@/context/AuthProvider';
 import { rangeForPeriod, toISODate } from '@/lib/dates';
 import { orderTimestamp, readHotspotOptIn, shareHotspotReport } from '@/lib/hotspots';
-import { clearAllData, loadData, saveData } from '@/lib/storage';
-import { emptyData } from '@/lib/seed';
 import { dashDuplicateKey } from '@/lib/dashKey';
+import { reduceImportBatch, type ImportBatchResult } from '@/lib/importBatch';
+import { emptyData } from '@/lib/seed';
+import {
+  createAccountData,
+  exportAccountData,
+  loadAccountData,
+  migrateAccountData,
+  recoverAccountData,
+  updateAccountData,
+  type Read,
+} from '@/lib/storage';
+import { parseAndValidate } from '@/lib/storageSchema';
+import { createSessionGuard } from '@/lib/storageSession';
 import type { AppData, DashSession, DateRange, Delivery, Goals, Period } from '@/lib/types';
+import type { DashDraft } from '@/lib/parseDash';
 
 interface AppContextValue {
   ready: boolean;
@@ -23,6 +36,7 @@ interface AppContextValue {
     endTime: string;
     total: number;
   }) => Promise<'saved' | 'duplicate'>;
+  importBatch: (drafts: DashDraft[]) => Promise<ImportBatchResult>;
   dashLogged: (date: string, startTime: string, endTime: string, total: number) => boolean;
   updateGoals: (goals: Goals) => Promise<void>;
   clearEarnings: () => Promise<void>;
@@ -36,8 +50,11 @@ function currentWeek(): DateRange {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const { ready: authReady, session } = useAuth();
+  const guardRef = useRef(createSessionGuard());
+  const writableRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<AppData | null>(null);
+  const [read, setRead] = useState<Read | { status: 'loading' }>({ status: 'loading' });
   const [period, setPeriodState] = useState<Period>('week');
   const [range, setRangeState] = useState<DateRange>(currentWeek);
   const [anchor, setAnchor] = useState(toISODate(new Date()));
@@ -47,29 +64,85 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAnchor(next.end);
   }, []);
 
-  useEffect(() => {
-    if (!authReady) return;
-    if (!session) {
-      setData(emptyData());
+  const applyRead = useCallback((loaded: Read) => {
+    setRead(loaded);
+    if (loaded.status === 'ok') {
+      writableRef.current = true;
+      setData(loaded.data);
       setReady(true);
       return;
     }
-    setReady(false);
-    loadData()
-      .then((loaded) => {
-        setData(loaded);
-        setReady(true);
-      })
-      .catch(() => {
-        setData(emptyData());
-        setReady(true);
-      });
-  }, [authReady, session]);
-
-  const persist = useCallback(async (next: AppData) => {
-    setData(next);
-    await saveData(next);
+    writableRef.current = false;
+    setData(null);
+    setReady(loaded.status !== 'missing');
   }, []);
+
+  const loadCaptured = useCallback(async () => {
+    const captured = guardRef.current.capture();
+    const accountId = captured.accountId;
+    if (!accountId) return;
+    setRead({ status: 'loading' });
+    setReady(false);
+    writableRef.current = false;
+    let loaded: Read;
+    try {
+      loaded = await loadAccountData(accountId);
+    } catch (error) {
+      loaded = { status: 'unavailable', error };
+    }
+    if (!guardRef.current.isCurrent(captured)) return;
+    if (loaded.status === 'missing') {
+      try {
+        await createAccountData(accountId, () => guardRef.current.isCurrent(captured));
+        loaded = await loadAccountData(accountId);
+      } catch (error) {
+        if (!guardRef.current.isCurrent(captured)) return;
+        loaded = await loadAccountData(accountId);
+        if (loaded.status === 'missing') loaded = { status: 'unavailable', error };
+      }
+      if (!guardRef.current.isCurrent(captured)) return;
+    }
+    applyRead(loaded);
+  }, [applyRead]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const accountId = session?.accountId ?? null;
+    guardRef.current.transition(accountId);
+    writableRef.current = false;
+    if (!accountId) {
+      setData(emptyData());
+      setRead({ status: 'missing' });
+      setReady(true);
+      return;
+    }
+    void loadCaptured();
+    return () => {
+      guardRef.current.unmount();
+      writableRef.current = false;
+    };
+  }, [authReady, session, loadCaptured]);
+
+  const persist = useCallback(async (apply: (latest: AppData) => AppData) => {
+    const captured = guardRef.current.capture();
+    const accountId = captured.accountId;
+    if (!accountId || !writableRef.current || !guardRef.current.isCurrent(captured)) {
+      throw new Error('Read only');
+    }
+    try {
+      const encoded = await updateAccountData(accountId, () => guardRef.current.isCurrent(captured) && writableRef.current, apply);
+      if (!guardRef.current.isCurrent(captured)) return;
+      const parsed = parseAndValidate(encoded);
+      if (parsed.status !== 'ok') throw new Error('Commit unconfirmed');
+      setData(parsed.data);
+      setRead(parsed);
+    } catch (error) {
+      writableRef.current = false;
+      if (!guardRef.current.isCurrent(captured)) throw error;
+      await loadCaptured();
+      throw error;
+    }
+  }, [loadCaptured]);
 
   const setPeriod = useCallback(
     (next: Period) => {
@@ -81,20 +154,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const addDeliveries = useCallback(
     async (deliveries: Delivery[]) => {
-      if (!data) return;
-      const offers = deliveries.map((delivery, index) => ({
-        id: `imp-off-${Date.now()}-${index}`,
-        date: delivery.date,
-        merchant: delivery.merchant,
-        accepted: true,
-        deliveryId: delivery.id,
-      }));
-      await persist({
-        ...data,
-        deliveries: [...deliveries, ...data.deliveries],
-        offers: [...offers, ...data.offers],
+      await persist((latest) => ({
+        ...latest,
+        deliveries: [...deliveries, ...latest.deliveries],
         sampleLoaded: false,
-      });
+      }));
       if (session && (await readHotspotOptIn(session.accountId))) {
         for (const delivery of deliveries) {
           if (!delivery.area) continue;
@@ -102,17 +166,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [data, persist, session],
+    [persist, session],
   );
 
   const dashLogged = useCallback(
     (date: string, startTime: string, endTime: string, total: number) => {
       if (!data) return false;
       const key = dashDuplicateKey(date, startTime, endTime, total);
-      return data.sessions.some((session) => {
-        if (session.dashKey === key) return true;
-        const sameDayTotal = session.date === date && (session.total ?? 0).toFixed(2) === total.toFixed(2);
-        const missingTime = !startTime || !endTime || !session.startTime || !session.endTime;
+      return data.sessions.some((item) => {
+        if (item.dashKey === key) return true;
+        const sameDayTotal = item.date === date && (item.total ?? 0).toFixed(2) === total.toFixed(2);
+        const missingTime = !startTime || !endTime || !item.startTime || !item.endTime;
         return sameDayTotal && missingTime;
       }) || data.deliveries.some((delivery) => delivery.dashKey === key);
     },
@@ -128,45 +192,66 @@ export function AppProvider({ children }: { children: ReactNode }) {
       endTime: string;
       total: number;
     }) => {
-      if (!data) return 'duplicate' as const;
-      const key = dashDuplicateKey(input.date, input.startTime, input.endTime, input.total);
-      if (dashLogged(input.date, input.startTime, input.endTime, input.total)) return 'duplicate' as const;
-      const deliveries = input.deliveries.map((delivery) => ({ ...delivery, dashKey: key, startTime: input.startTime, endTime: input.endTime }));
-      const offers = deliveries.map((delivery, index) => ({
-        id: `imp-off-${Date.now()}-${index}`,
-        date: delivery.date,
-        merchant: delivery.merchant,
-        accepted: true,
-        deliveryId: delivery.id,
-      }));
-      const sessions = input.session ? [{ ...input.session, dashKey: key }, ...data.sessions] : data.sessions;
-      await persist({
-        ...data,
-        deliveries: [...deliveries, ...data.deliveries],
-        offers: [...offers, ...data.offers],
-        sessions,
-        sampleLoaded: false,
+      let result: 'saved' | 'duplicate' = 'saved';
+      await persist((latest) => {
+        const key = dashDuplicateKey(input.date, input.startTime, input.endTime, input.total);
+        const already =
+          latest.sessions.some((item) => item.dashKey === key) ||
+          latest.deliveries.some((delivery) => delivery.dashKey === key);
+        if (already) {
+          result = 'duplicate';
+          return latest;
+        }
+        const deliveries = input.deliveries.map((delivery) => ({
+          ...delivery,
+          dashKey: key,
+          startTime: input.startTime,
+          endTime: input.endTime,
+        }));
+        const sessions = input.session ? [{ ...input.session, dashKey: key }, ...latest.sessions] : latest.sessions;
+        return {
+          ...latest,
+          deliveries: [...deliveries, ...latest.deliveries],
+          sessions,
+          sampleLoaded: false,
+        };
       });
-      return 'saved' as const;
+      return result;
     },
-    [data, persist, dashLogged],
+    [persist],
+  );
+
+  const importBatch = useCallback(
+    async (drafts: DashDraft[]) => {
+      let report: ImportBatchResult | null = null;
+      await persist((latest) => {
+        report = reduceImportBatch(latest, drafts);
+        return report.next;
+      });
+      if (!report) throw new Error('Import did not commit');
+      return report;
+    },
+    [persist],
   );
 
   const updateGoals = useCallback(
     async (goals: Goals) => {
-      if (!data) return;
-      await persist({ ...data, goals });
+      await persist((latest) => ({ ...latest, goals }));
     },
-    [data, persist],
+    [persist],
   );
 
   const clearEarnings = useCallback(async () => {
-    const empty = await clearAllData();
-    setData(empty);
-  }, []);
+    await persist(() => emptyData());
+  }, [persist]);
+
+  const retry = useCallback(() => {
+    guardRef.current.retry();
+    void loadCaptured();
+  }, [loadCaptured]);
 
   const value = useMemo<AppContextValue | null>(() => {
-    if (!data) return null;
+    if (!data || read.status !== 'ok') return null;
     return {
       ready,
       data,
@@ -176,13 +261,71 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setRange,
       addDeliveries,
       importDash,
+      importBatch,
       dashLogged,
       updateGoals,
       clearEarnings,
     };
-  }, [ready, data, range, period, setPeriod, addDeliveries, importDash, dashLogged, updateGoals, clearEarnings]);
+  }, [ready, data, read.status, range, period, setPeriod, addDeliveries, importDash, importBatch, dashLogged, updateGoals, clearEarnings]);
 
-  if (!value) return null;
+  if (!authReady) return null;
+  if (!session) {
+    if (!value) {
+      return (
+        <AppContext.Provider
+          value={{
+            ready: true,
+            data: emptyData(),
+            range,
+            period,
+            setPeriod,
+            setRange,
+            addDeliveries: async () => undefined,
+            importDash: async () => 'duplicate',
+            importBatch: async () => ({ next: emptyData(), saved: 0, duplicates: 0, skipped: 0, ambiguous: 0, notes: [] }),
+            dashLogged: () => false,
+            updateGoals: async () => undefined,
+            clearEarnings: async () => undefined,
+          }}
+        >
+          {children}
+        </AppContext.Provider>
+      );
+    }
+  }
+
+  if (!session) return null;
+
+  if (!value) {
+    return (
+      <StorageGate
+        read={read}
+        accountId={session.accountId}
+        onRetry={retry}
+        onMigrate={async () => {
+          const captured = guardRef.current.capture();
+          if (read.status !== 'legacy' || !captured.accountId) return;
+          await migrateAccountData(captured.accountId, () => guardRef.current.isCurrent(captured), read.raw);
+          if (!guardRef.current.isCurrent(captured)) return;
+          await loadCaptured();
+        }}
+        onRecover={async () => {
+          const captured = guardRef.current.capture();
+          if (read.status !== 'corrupt' || !captured.accountId) return;
+          await recoverAccountData(
+            captured.accountId,
+            () => guardRef.current.isCurrent(captured),
+            read.raw,
+            emptyRecoveryData(),
+          );
+          if (!guardRef.current.isCurrent(captured)) return;
+          await loadCaptured();
+        }}
+        onExport={async () => exportAccountData(session.accountId)}
+      />
+    );
+  }
+
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 

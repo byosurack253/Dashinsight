@@ -1,10 +1,30 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { Card, Header, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { useAuth } from '@/context/AuthProvider';
+import { exportAccountData } from '@/lib/storage';
+import { writeExportToUserDestination } from '@/lib/storageExport';
 
 export default function AccountScreen() {
   const { session, signOut } = useAuth();
+  const [message, setMessage] = useState('');
+
+  async function exportRaw() {
+    if (!session) return;
+    setMessage('');
+    try {
+      const dump = await exportAccountData(session.accountId);
+      await writeExportToUserDestination(
+        `dashinsight-${session.accountId}-export.json`,
+        JSON.stringify({ accountId: session.accountId, exportedAt: new Date().toISOString(), records: dump }, null, 2),
+      );
+      setMessage('Export saved to the destination you selected.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Export did not finish.');
+    }
+  }
+
   return (
     <Screen>
       <Header title="Account" back />
@@ -13,6 +33,10 @@ export default function AccountScreen() {
         <Text style={styles.value}>{session?.email || 'No email on this account'}</Text>
         <Text style={styles.note}>Earnings for this account stay on this device.</Text>
       </Card>
+      <Pressable style={styles.button} onPress={() => void exportRaw()}>
+        <Text style={styles.buttonText}>Export raw account records</Text>
+      </Pressable>
+      {message ? <Text style={styles.note}>{message}</Text> : null}
       <Pressable style={styles.button} onPress={() => void signOut()}>
         <Text style={styles.buttonText}>Sign out</Text>
       </Pressable>

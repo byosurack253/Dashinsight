@@ -9,10 +9,9 @@ import { dashAlreadyLoggedLabel } from '@/lib/dashKey';
 import { parseMoney } from '@/lib/format';
 import { recognizeDashImage } from '@/lib/ocr';
 import type { DashDraft } from '@/lib/parseDash';
-import type { Delivery } from '@/lib/types';
 
 export default function ImportScreen() {
-  const { importDash, dashLogged } = useApp();
+  const { importBatch, dashLogged } = useApp();
   const [images, setImages] = useState<string[]>([]);
   const [extracting, setExtracting] = useState(false);
   const [drafts, setDrafts] = useState<DashDraft[]>([]);
@@ -68,56 +67,15 @@ export default function ImportScreen() {
   }
 
   async function save() {
-    const notes: string[] = [];
-    let saved = 0;
-    for (const [index, draft] of drafts.entries()) {
-      const total = parseMoney(draft.total);
-      if (!draft.date || !total) {
-        notes.push(`Dash ${index + 1} needs a date and total before it can be logged.`);
-        continue;
-      }
-      if (dashLogged(draft.date, draft.startTime, draft.endTime, total)) {
-        notes.push(dashAlreadyLoggedLabel(draft.date, draft.startTime, draft.endTime, total));
-        continue;
-      }
-      const merchants = draft.merchants.length ? draft.merchants : [{ name: draft.reimbursement ? 'Reimbursement' : 'DoorDash dash', amount: draft.total }];
-      const single = merchants.length === 1;
-      const deliveries: Delivery[] = merchants.map((merchant, merchantIndex) => ({
-        id: `imp-${Date.now()}-${index}-${merchantIndex}`,
-        merchant: merchant.name,
-        date: draft.date,
-        time: draft.startTime || '12:00',
-        basePay: merchant.basePay ? parseMoney(merchant.basePay) : single ? parseMoney(draft.basePay) : 0,
-        tip: merchant.tip ? parseMoney(merchant.tip) : single ? parseMoney(draft.tip) : 0,
-        total: parseMoney(merchant.amount) || total,
-        status: 'completed',
-        source: 'import',
-        minutes: Number(draft.activeMinutes) || undefined,
-        notes: draft.deliveryCount ? `${draft.deliveryCount} deliveries on this dash` : undefined,
-      }));
-      const result = await importDash({
-        deliveries,
-        session: {
-          id: `dash-${Date.now()}-${index}`,
-          date: draft.date,
-          dashMinutes: Number(draft.dashMinutes) || 0,
-          activeMinutes: Number(draft.activeMinutes) || 0,
-          startTime: draft.startTime,
-          endTime: draft.endTime,
-          total,
-          basePay: parseMoney(draft.basePay) || undefined,
-          tip: parseMoney(draft.tip) || undefined,
-        },
-        date: draft.date,
-        startTime: draft.startTime,
-        endTime: draft.endTime,
-        total,
-      });
-      if (result === 'duplicate') notes.push(dashAlreadyLoggedLabel(draft.date, draft.startTime, draft.endTime, total));
-      else saved += 1;
+    try {
+      const report = await importBatch(drafts);
+      const savedNote = report.saved ? `Logged ${report.saved} dash${report.saved === 1 ? '' : 'es'}.` : '';
+      const countNote = `Saved ${report.saved}, duplicates ${report.duplicates}, skipped ${report.skipped}, ambiguous ${report.ambiguous}.`;
+      setMessage([savedNote, countNote, ...report.notes].filter(Boolean).join('\n') || 'Nothing new was logged.');
+      setDrafts([]);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Import did not commit. Drafts were kept.');
     }
-    const savedNote = saved ? `Logged ${saved} dash${saved === 1 ? '' : 'es'}.` : '';
-    setMessage([savedNote, ...notes].filter(Boolean).join('\n') || 'Nothing new was logged.');
   }
 
   return (
