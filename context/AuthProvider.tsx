@@ -9,7 +9,7 @@ interface AuthContextValue {
   createAccount: (email: string, password: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   completeProviderSignIn: (
-    provider: 'google' | 'apple',
+    provider: 'google',
     subject: string,
     email: string | null,
     server?: { accountId?: string; token?: string },
@@ -57,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const completeProviderSignIn = useCallback(
     async (
-      provider: 'google' | 'apple',
+      provider: 'google',
       subject: string,
       email: string | null,
       server?: { accountId?: string; token?: string },

@@ -122,7 +122,7 @@ export async function signInEmail(email: string, password: string): Promise<Issu
 }
 
 export async function signInProvider(
-  provider: 'google' | 'apple',
+  provider: 'google',
   subject: string,
   email: string | null,
 ): Promise<IssuedSession | SessionFailure> {

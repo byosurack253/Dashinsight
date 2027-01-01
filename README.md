@@ -14,7 +14,7 @@ Local earnings tracker for DoorDash drivers. DashInsight helps you track earning
 - Free tier: dashboard, order history, screenshot import, and weekly profit. No ads.
 - Compact layout for split screen beside another app
 - Local persistence (SQLite on native, durable local storage on web)
-- Account sign-in with email, Google, and Apple. First launch starts at zero until the driver imports or scans.
+- Account sign-in with email and Google. First launch starts at zero until the driver imports or scans.
 - Earnings stay on device and belong to the signed-in account
 - Hotspots: optional anonymous area and time reports. The screen shows area, recent order count, and how fresh the report is. It does not show another driver's identity, account, or exact route.
 - Screen headers sit below the status bar and camera cutout
@@ -71,9 +71,7 @@ Email accounts are created on the DashInsight server when that server is reachab
 
 Google sign-in uses the real Google authorization flow and verifies the identity token on the server. It needs `GOOGLE_CLIENT_ID` on the auth server. The client id is not a password, and it is not bundled into the app.
 
-Apple sign-in uses Sign in with Apple on iPhone when that device supports it, and the Apple web flow elsewhere. The server verifies Apple's identity token. Web and Android need `APPLE_SERVICE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY` on the auth server. The private key stays on the server.
-
-If those credentials are missing, DashInsight does not create a Google or Apple session. The installed Android APK can create and use an email account offline. Google and Apple on that APK also need a reachable auth server, because the phone cannot verify those providers by itself.
+If `GOOGLE_CLIENT_ID` is missing, DashInsight does not create a Google session. The installed Android APK can create and use an email account offline. Google on that APK also needs a reachable auth server, because the phone cannot verify Google by itself.
 
 ## Hotspots
 

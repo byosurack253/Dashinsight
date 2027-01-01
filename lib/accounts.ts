@@ -168,7 +168,7 @@ export async function signInEmail(email: string, password: string): Promise<Sess
 }
 
 export async function signInProvider(
-  provider: 'google' | 'apple',
+  provider: 'google',
   subject: string,
   email: string | null,
   server?: { accountId?: string; token?: string },
