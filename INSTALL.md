@@ -4,6 +4,8 @@ This build is for sideloading. It is not a Play Store or App Store release.
 
 The Android APK from this branch is `DashInsight-1.0.0.apk`.
 
+Download: https://github.com/byosurack253/Dashinsight/releases/download/android-1.0.0/DashInsight-1.0.0.apk
+
 - Package: `app.dashinsight.local`
 - Version: `1.0.0` (`versionCode` 1)
 - SHA-256: `03ca2192e27817c9be1874d34ab6dca986b8ae3c032110ee0fb81ba9b3d18d2b`
