@@ -52,6 +52,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const { ready: authReady, session } = useAuth();
   const guardRef = useRef(createSessionGuard());
   const writableRef = useRef(false);
+  const writingRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<AppData | null>(null);
   const [read, setRead] = useState<Read | { status: 'loading' }>({ status: 'loading' });
@@ -110,6 +111,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const accountId = session?.accountId ?? null;
     guardRef.current.transition(accountId);
     writableRef.current = false;
+    writingRef.current = false;
     if (!accountId) {
       setData(emptyData());
       setRead({ status: 'missing' });
@@ -120,6 +122,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       guardRef.current.unmount();
       writableRef.current = false;
+      writingRef.current = false;
     };
   }, [authReady, session, loadCaptured]);
 
@@ -129,6 +132,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!accountId || !writableRef.current || !guardRef.current.isCurrent(captured)) {
       throw new Error('Read only');
     }
+    if (writingRef.current) throw new Error('Storage busy');
+    writingRef.current = true;
     try {
       const encoded = await updateAccountData(accountId, () => guardRef.current.isCurrent(captured) && writableRef.current, apply);
       if (!guardRef.current.isCurrent(captured)) return;
@@ -141,6 +146,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!guardRef.current.isCurrent(captured)) throw error;
       await loadCaptured();
       throw error;
+    } finally {
+      writingRef.current = false;
     }
   }, [loadCaptured]);
 
@@ -223,10 +230,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const importBatch = useCallback(
     async (drafts: DashDraft[]) => {
+      const captured = guardRef.current.capture();
+      const accountId = captured.accountId;
+      if (!accountId || !writableRef.current || !guardRef.current.isCurrent(captured)) {
+        throw new Error('Read only');
+      }
+      const loaded = await loadAccountData(accountId);
+      if (!guardRef.current.isCurrent(captured)) throw new Error('Stale session');
+      if (loaded.status !== 'ok') throw new Error('Read only');
+      const preview = reduceImportBatch(loaded.data, drafts);
+      if (!preview.saved) return preview;
       let report: ImportBatchResult | null = null;
       await persist((latest) => {
         report = reduceImportBatch(latest, drafts);
-        return report.next;
+        return report.saved ? report.next : latest;
       });
       if (!report) throw new Error('Import did not commit');
       return report;
@@ -282,7 +299,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
             setRange,
             addDeliveries: async () => undefined,
             importDash: async () => 'duplicate',
-            importBatch: async () => ({ next: emptyData(), saved: 0, duplicates: 0, skipped: 0, ambiguous: 0, notes: [] }),
+            importBatch: async () => ({
+              next: emptyData(),
+              saved: 0,
+              savedIndexes: [],
+              duplicates: 0,
+              skipped: 0,
+              ambiguous: 0,
+              notes: [],
+            }),
             dashLogged: () => false,
             updateGoals: async () => undefined,
             clearEarnings: async () => undefined,

@@ -208,15 +208,26 @@ test('import batch dedupes, flags ambiguous times, and does not invent offers or
       rawText: '', imageUri: '',
       merchants: [{ name: 'Missing', amount: '' }],
     },
+    {
+      date: '2027-01-03', startTime: '12:00', endTime: '13:00', total: '30.00', basePay: '20', tip: '10',
+      dashMinutes: '40', activeMinutes: '20', offers: '', deliveryCount: '2', reimbursement: false, inProgress: false,
+      rawText: '', imageUri: '',
+      merchants: [
+        { name: 'Split A', amount: '10.00' },
+        { name: 'Split B', amount: '' },
+      ],
+    },
   ];
   const first = reduceImportBatch(latest, drafts);
-  assert.equal(first.saved, 1);
+  assert.equal(first.saved, 2);
+  assert.deepEqual(first.savedIndexes, [0, 2]);
   assert.equal(first.duplicates, 1);
   assert.equal(first.skipped, 1);
   assert.equal(first.ambiguous, 1);
   assert.equal(first.next.offers.length, 0);
-  assert.equal(first.next.deliveries.some((d) => d.total === 15 && d.merchant === 'Missing'), false);
-  assert.equal(first.next.deliveries.filter((d) => d.id !== 'pre-1').reduce((a, d) => a + d.total, 0), 60);
+  assert.equal(first.next.deliveries.some((d) => d.total === 15 && d.merchant === 'Missing'), true);
+  assert.equal(first.next.deliveries.some((d) => d.merchant === 'Split A' || d.merchant === 'Split B'), false);
+  assert.equal(first.next.deliveries.filter((d) => d.id !== 'pre-1').reduce((a, d) => a + d.total, 0), 75);
   assert.equal(first.next.deliveries.some((d) => d.id === 'pre-1'), true);
   const retry = reduceImportBatch(first.next, drafts);
   assert.equal(retry.saved, 0);
@@ -291,6 +302,58 @@ test('export and restore into a disposable account', async () => {
   const restored = await loadAccount(db, 'acct-restore');
   assert.equal(restored.status, 'ok');
   assert.equal(restored.data.deliveries.reduce((a, d) => a + d.total, 0), 60);
+});
+
+test('restore rejects mixed-account dumps and leaves unrelated accounts unchanged', async () => {
+  const db = memoryBackend();
+  await createEmptyAccount(db, account, current);
+  await commitAccount(db, account, current, {
+    kind: 'update',
+    apply: (latest) => ({ ...latest, deliveries: [delivery(10), delivery(20), delivery(30)] }),
+  });
+  await createEmptyAccount(db, 'acct-b', current);
+  await commitAccount(db, 'acct-b', current, {
+    kind: 'update',
+    apply: (latest) => ({ ...latest, deliveries: [delivery(5, 'keep-b')] }),
+  });
+  const dump = await exportAccount(db, account);
+  const mixed = { ...dump, ...(await exportAccount(db, 'acct-b')) };
+  const beforeB = db.map.get('dashinsight.account.acct-b.v2');
+  await assert.rejects(restoreAccount(db, 'acct-restore', mixed, current));
+  assert.equal((await loadAccount(db, 'acct-restore')).status, 'missing');
+  assert.equal(db.map.get('dashinsight.account.acct-b.v2'), beforeB);
+  assert.equal((await loadAccount(db, 'acct-b')).data.deliveries[0].id, 'keep-b');
+});
+
+test('restore writes only destination keys and preserves existing earnings on failure', async () => {
+  const db = memoryBackend();
+  await createEmptyAccount(db, account, current);
+  await commitAccount(db, account, current, {
+    kind: 'update',
+    apply: (latest) => ({ ...latest, deliveries: [delivery(60, 'keep-a')] }),
+  });
+  await createEmptyAccount(db, 'acct-b', current);
+  const beforeA = db.map.get(slots.versioned);
+  const dump = await exportAccount(db, account);
+  await assert.rejects(restoreAccount(db, account, dump, current));
+  assert.equal(db.map.get(slots.versioned), beforeA);
+  await restoreAccount(db, 'acct-restore', dump, current);
+  assert.equal([...db.map.keys()].filter((key) => key.startsWith('dashinsight.account.acct-restore.')).length > 0, true);
+  assert.equal([...db.map.keys()].some((key) => key.startsWith('dashinsight.account.acct-a.') && key.includes('acct-restore')), false);
+  assert.equal((await loadAccount(db, 'acct-b')).status, 'ok');
+  assert.equal(db.map.get(slots.versioned), beforeA);
+  const originalPut = db.transact.bind(db);
+  db.transact = async (key, fn) => originalPut(key, async (tx) => fn({
+    ...tx,
+    put: async (k, v) => {
+      if (k.startsWith('dashinsight.account.acct-fail.')) throw new Error('restore write failed');
+      return tx.put(k, v);
+    },
+  }));
+  await assert.rejects(restoreAccount(db, 'acct-fail', dump, current));
+  assert.equal((await loadAccount(db, 'acct-fail')).status, 'missing');
+  assert.equal(db.map.get(slots.versioned), beforeA);
+  assert.equal((await loadAccount(db, account)).data.deliveries[0].total, 60);
 });
 
 test('sign-out during commit is rejected by a stale capability', async () => {

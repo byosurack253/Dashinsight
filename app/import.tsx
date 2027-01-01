@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Link } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card, Header, PrimaryButton, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
@@ -11,6 +11,8 @@ import { recognizeDashImage } from '@/lib/ocr';
 import type { DashDraft } from '@/lib/parseDash';
 
 export default function ImportScreen() {
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
   const { importBatch, dashLogged } = useApp();
   const [images, setImages] = useState<string[]>([]);
   const [extracting, setExtracting] = useState(false);
@@ -67,14 +69,27 @@ export default function ImportScreen() {
   }
 
   async function save() {
+    if (savingRef.current || extracting) return;
+    savingRef.current = true;
+    setSaving(true);
+    setMessage('');
     try {
       const report = await importBatch(drafts);
+      const remaining = drafts.filter((_, index) => !report.savedIndexes.includes(index));
+      setDrafts(remaining);
+      setImages([...new Set(remaining.map((row) => row.imageUri).filter(Boolean))]);
       const savedNote = report.saved ? `Logged ${report.saved} dash${report.saved === 1 ? '' : 'es'}.` : '';
       const countNote = `Saved ${report.saved}, duplicates ${report.duplicates}, skipped ${report.skipped}, ambiguous ${report.ambiguous}.`;
       setMessage([savedNote, countNote, ...report.notes].filter(Boolean).join('\n') || 'Nothing new was logged.');
-      setDrafts([]);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Import did not commit. Drafts were kept.');
+      setMessage(
+        error instanceof Error
+          ? `${error.message} Drafts were kept. Check your earnings before retrying.`
+          : 'Could not confirm the save. Drafts were kept. Check your earnings before retrying.',
+      );
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   }
 
@@ -94,43 +109,59 @@ export default function ImportScreen() {
           </Pressable>
         </Link>
       ) : null}
-      <View style={styles.thumbs}>
-        {images.map((uri) => (
-          <Image key={uri} source={{ uri }} style={styles.thumb} />
-        ))}
+      <View pointerEvents={saving ? 'none' : 'auto'}>
+        <View style={styles.thumbs}>
+          {images.map((uri) => (
+            <Image key={uri} source={{ uri }} style={styles.thumb} />
+          ))}
+        </View>
+        <PrimaryButton label="Upload screenshot or photo" onPress={() => void pickImages()} />
+        <Pressable onPress={() => void takePhoto()} style={styles.secondary}>
+          <Text style={styles.secondaryText}>Take photo</Text>
+        </Pressable>
+        {images.length ? <PrimaryButton label="Read earnings" onPress={() => void extract()} /> : null}
+        {extracting ? <ActivityIndicator color={colors.red} /> : null}
+        {drafts.map((draft, index) => {
+          const total = parseMoney(draft.total);
+          const duplicate = Boolean(draft.date && total && dashLogged(draft.date, draft.startTime, draft.endTime, total));
+          return (
+            <Card key={`${draft.imageUri}-${index}`}>
+              <Text style={styles.reviewTitle}>{draft.reimbursement ? 'Reimbursement' : draft.inProgress ? 'Dash so far' : 'Dash'}</Text>
+              {duplicate ? <Text style={styles.warn}>{dashAlreadyLoggedLabel(draft.date, draft.startTime, draft.endTime, total)}</Text> : null}
+              <Field label="Date" value={draft.date} onChange={(date) => updateDraft(index, { date })} />
+              <Field label="Start time" value={draft.startTime} onChange={(startTime) => updateDraft(index, { startTime })} />
+              <Field label="End time" value={draft.endTime} onChange={(endTime) => updateDraft(index, { endTime })} />
+              <Field label="DoorDash base pay" value={draft.basePay} onChange={(basePay) => updateDraft(index, { basePay })} />
+              <Field label="Customer tips" value={draft.tip} onChange={(tip) => updateDraft(index, { tip })} />
+              <Field label="Total" value={draft.total} onChange={(totalValue) => updateDraft(index, { total: totalValue })} />
+              <Field label="Active minutes" value={draft.activeMinutes} onChange={(activeMinutes) => updateDraft(index, { activeMinutes })} />
+              <Field label="Dash minutes" value={draft.dashMinutes} onChange={(dashMinutes) => updateDraft(index, { dashMinutes })} />
+              {draft.merchants.map((merchant, merchantIndex) =>
+                draft.merchants.length === 1 ? (
+                  <Text key={merchantIndex} style={styles.merchant}>
+                    {merchant.name} · uses the Total above
+                  </Text>
+                ) : (
+                  <Field
+                    key={merchantIndex}
+                    label={`${merchant.name} amount`}
+                    value={merchant.amount}
+                    onChange={(amount) =>
+                      updateDraft(index, {
+                        merchants: draft.merchants.map((item, itemIndex) =>
+                          itemIndex === merchantIndex ? { ...item, amount } : item,
+                        ),
+                      })
+                    }
+                  />
+                ),
+              )}
+              <Text style={styles.raw}>{draft.rawText || 'No OCR text. Enter the fields manually.'}</Text>
+            </Card>
+          );
+        })}
+        {drafts.length ? <PrimaryButton label={saving ? 'Saving…' : 'Log earnings'} onPress={() => void save()} /> : null}
       </View>
-      <PrimaryButton label="Upload screenshot or photo" onPress={() => void pickImages()} />
-      <Pressable onPress={() => void takePhoto()} style={styles.secondary}>
-        <Text style={styles.secondaryText}>Take photo</Text>
-      </Pressable>
-      {images.length ? <PrimaryButton label="Read earnings" onPress={() => void extract()} /> : null}
-      {extracting ? <ActivityIndicator color={colors.red} /> : null}
-      {drafts.map((draft, index) => {
-        const total = parseMoney(draft.total);
-        const duplicate = Boolean(draft.date && total && dashLogged(draft.date, draft.startTime, draft.endTime, total));
-        return (
-          <Card key={`${draft.imageUri}-${index}`}>
-            <Text style={styles.reviewTitle}>{draft.reimbursement ? 'Reimbursement' : draft.inProgress ? 'Dash so far' : 'Dash'}</Text>
-            {duplicate ? <Text style={styles.warn}>{dashAlreadyLoggedLabel(draft.date, draft.startTime, draft.endTime, total)}</Text> : null}
-            <Field label="Date" value={draft.date} onChange={(date) => updateDraft(index, { date })} />
-            <Field label="Start time" value={draft.startTime} onChange={(startTime) => updateDraft(index, { startTime })} />
-            <Field label="End time" value={draft.endTime} onChange={(endTime) => updateDraft(index, { endTime })} />
-            <Field label="DoorDash base pay" value={draft.basePay} onChange={(basePay) => updateDraft(index, { basePay })} />
-            <Field label="Customer tips" value={draft.tip} onChange={(tip) => updateDraft(index, { tip })} />
-            <Field label="Total" value={draft.total} onChange={(totalValue) => updateDraft(index, { total: totalValue })} />
-            <Field label="Active minutes" value={draft.activeMinutes} onChange={(activeMinutes) => updateDraft(index, { activeMinutes })} />
-            <Field label="Dash minutes" value={draft.dashMinutes} onChange={(dashMinutes) => updateDraft(index, { dashMinutes })} />
-            {draft.merchants.map((merchant) => (
-              <Text key={`${merchant.name}-${merchant.amount}`} style={styles.merchant}>
-                {merchant.name} ${merchant.amount}
-                {merchant.basePay || merchant.tip ? ` · base $${merchant.basePay || '—'} · tip $${merchant.tip || '—'}` : ''}
-              </Text>
-            ))}
-            <Text style={styles.raw}>{draft.rawText || 'No OCR text. Enter the fields manually.'}</Text>
-          </Card>
-        );
-      })}
-      {drafts.length ? <PrimaryButton label="Log earnings" onPress={() => void save()} /> : null}
       {message ? <Text style={styles.message}>{message}</Text> : null}
     </Screen>
   );

@@ -1,7 +1,7 @@
 import { emptyData } from './seed';
 import type { AppData } from './types';
 import type { Backend, Tx } from './storageBackend';
-import { accountSlots, isCredentialKey } from './storageKeys';
+import { accountSlots, assertAccountId, isCredentialKey } from './storageKeys';
 import { encodeEnvelope, parseAndValidate, previewLegacy, type Read } from './storageSchema';
 
 export type { Read } from './storageSchema';
@@ -208,6 +208,38 @@ export async function exportAccount(db: Backend, accountId: string): Promise<Rec
   });
 }
 
+function dumpAccountId(key: string): string | null {
+  const match = /^dashinsight\.account\.([^.]+)\./.exec(key);
+  return match?.[1] ?? null;
+}
+
+function plannedRestoreWrites(accountId: string, dump: Record<string, string>): [string, string][] {
+  const destination = accountSlots(accountId);
+  const sourceIds = new Set<string>();
+  const writes: [string, string][] = [];
+  for (const [key, raw] of Object.entries(dump)) {
+    if (isCredentialKey(key)) continue;
+    const sourceId = dumpAccountId(key);
+    if (!sourceId) throw new Error('Restore rejected: backup contains a non-account key');
+    assertAccountId(sourceId);
+    sourceIds.add(sourceId);
+    writes.push([key, raw]);
+  }
+  if (!writes.length) throw new Error('Restore rejected: backup has no account records');
+  if (sourceIds.size !== 1) throw new Error('Restore rejected: mixed-account backup');
+  const source = accountSlots([...sourceIds][0]!);
+  return writes.map(([key, raw]) => {
+    if (!key.startsWith(source.prefix + '.')) {
+      throw new Error('Restore rejected: key is outside the source account');
+    }
+    const rewritten = destination.prefix + key.slice(source.prefix.length);
+    if (!rewritten.startsWith(destination.prefix + '.')) {
+      throw new Error('Restore rejected: key is outside the destination account');
+    }
+    return [rewritten, raw];
+  });
+}
+
 export async function restoreAccount(
   db: Backend,
   accountId: string,
@@ -215,6 +247,7 @@ export async function restoreAccount(
   current: () => boolean,
 ): Promise<void> {
   const slots = accountSlots(accountId);
+  const planned = plannedRestoreWrites(accountId, dump);
   const check = () => {
     if (!current()) throw new Error('Stale session');
   };
@@ -223,14 +256,7 @@ export async function restoreAccount(
     await db.transact(slots.prefix, async (tx) => {
       const existing = await readAccount(tx, accountId);
       if (existing.status !== 'missing') throw new Error('Restore requires a disposable empty account');
-      const sourcePrefix = Object.keys(dump)
-        .map((key) => key.match(/^(dashinsight\.account\.[^.]+)\./)?.[1])
-        .find((prefix): prefix is string => Boolean(prefix));
-      for (const [key, raw] of Object.entries(dump)) {
-        if (!key.startsWith('dashinsight.account.') || isCredentialKey(key)) continue;
-        const rewritten = sourcePrefix && key.startsWith(sourcePrefix + '.')
-          ? slots.prefix + key.slice(sourcePrefix.length)
-          : key;
+      for (const [rewritten, raw] of planned) {
         await tx.put(rewritten, raw);
         if ((await tx.readRaw(rewritten)) !== raw) throw new Error('Restore mismatch');
       }

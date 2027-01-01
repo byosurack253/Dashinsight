@@ -6,14 +6,18 @@ import type { AppData, DashSession, Delivery } from './types';
 export interface ImportBatchResult {
   next: AppData;
   saved: number;
+  savedIndexes: number[];
   duplicates: number;
   skipped: number;
   ambiguous: number;
   notes: string[];
 }
 
-function cents(value: number): number {
-  return Math.round(value * 100);
+export function exactCents(text: string): number | null {
+  const match = /^\$?(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?$/.exec(text.trim());
+  if (!match) return null;
+  const value = Number(match[1].replace(/,/g, '') + (match[2] ?? '').padEnd(2, '0'));
+  return Number.isSafeInteger(value) ? value : null;
 }
 
 function dashLogged(data: AppData, date: string, startTime: string, endTime: string, total: number): boolean {
@@ -30,6 +34,7 @@ function dashLogged(data: AppData, date: string, startTime: string, endTime: str
 
 export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportBatchResult {
   const notes: string[] = [];
+  const savedIndexes: number[] = [];
   let saved = 0;
   let duplicates = 0;
   let skipped = 0;
@@ -43,12 +48,13 @@ export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportB
   };
 
   drafts.forEach((draft, index) => {
-    const total = parseMoney(draft.total);
-    if (!draft.date || !total) {
+    const amount = exactCents(draft.total);
+    if (!draft.date || amount === null || amount <= 0) {
       skipped += 1;
-      notes.push(`Dash ${index + 1} needs a date and total before it can be logged.`);
+      notes.push(`Dash ${index + 1} needs a date and a positive total.`);
       return;
     }
+    const total = amount / 100;
     if (!draft.startTime || !draft.endTime) {
       ambiguous += 1;
       notes.push(`Dash ${index + 1} has an ambiguous time and was flagged.`);
@@ -60,58 +66,34 @@ export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportB
     }
 
     const key = dashDuplicateKey(draft.date, draft.startTime, draft.endTime, total);
-    let deliveries: Delivery[] = [];
-    if (draft.merchants.length) {
-      const missingAmount = draft.merchants.some((merchant) => !merchant.amount || !parseMoney(merchant.amount));
-      if (missingAmount) {
-        skipped += 1;
-        notes.push(`Dash ${index + 1} is missing a merchant amount. The dash total was not substituted.`);
-        return;
-      }
-      const merchantCents = draft.merchants.reduce((sum, merchant) => sum + cents(parseMoney(merchant.amount)), 0);
-      if (merchantCents !== cents(total)) {
-        skipped += 1;
-        notes.push(
-          `Dash ${index + 1} merchant amounts (${(merchantCents / 100).toFixed(2)}) do not reconcile to $${total.toFixed(2)}.`,
-        );
-        return;
-      }
-      deliveries = draft.merchants.map((merchant, merchantIndex) => ({
-        id: `imp-${key}-${merchantIndex}`,
-        merchant: merchant.name,
-        date: draft.date,
-        time: draft.startTime || '12:00',
-        basePay: merchant.basePay ? parseMoney(merchant.basePay) : 0,
-        tip: merchant.tip ? parseMoney(merchant.tip) : 0,
-        total: round2(parseMoney(merchant.amount)),
-        status: 'completed' as const,
-        source: 'import' as const,
-        minutes: Number(draft.activeMinutes) || undefined,
-        notes: draft.deliveryCount ? `${draft.deliveryCount} deliveries on this dash` : undefined,
-        startTime: draft.startTime,
-        endTime: draft.endTime,
-        dashKey: key,
-      }));
-    } else {
-      deliveries = [
-        {
-          id: `imp-${key}-0`,
-          merchant: draft.reimbursement ? 'Reimbursement' : 'DoorDash dash',
-          date: draft.date,
-          time: draft.startTime || '12:00',
-          basePay: parseMoney(draft.basePay),
-          tip: parseMoney(draft.tip),
-          total: round2(total),
-          status: 'completed',
-          source: 'import',
-          minutes: Number(draft.activeMinutes) || undefined,
-          notes: draft.deliveryCount ? `${draft.deliveryCount} deliveries on this dash` : undefined,
-          startTime: draft.startTime,
-          endTime: draft.endTime,
-          dashKey: key,
-        },
-      ];
+    const merchants = draft.merchants.length
+      ? draft.merchants
+      : [{ name: draft.reimbursement ? 'Reimbursement' : 'DoorDash dash', amount: draft.total }];
+    const single = merchants.length === 1;
+    // A single delivery owns the corrected total. Never guess how to split a difference.
+    const amounts = single ? [amount] : merchants.map((merchant) => exactCents(merchant.amount));
+    if (amounts.includes(null) || amounts.reduce<number>((sum, n) => sum + (n ?? 0), 0) !== amount) {
+      skipped += 1;
+      notes.push(`Dash ${index + 1} needs merchant amounts that add up to the total.`);
+      return;
     }
+
+    const deliveries: Delivery[] = merchants.map((merchant, merchantIndex) => ({
+      id: `imp-${key}-${merchantIndex}`,
+      merchant: merchant.name,
+      date: draft.date,
+      time: draft.startTime || '12:00',
+      basePay: parseMoney((single && draft.basePay) || merchant.basePay || ''),
+      tip: parseMoney((single && draft.tip) || merchant.tip || ''),
+      total: round2(amounts[merchantIndex]! / 100),
+      status: 'completed' as const,
+      source: 'import' as const,
+      minutes: Number(draft.activeMinutes) || undefined,
+      notes: draft.deliveryCount ? `${draft.deliveryCount} deliveries on this dash` : undefined,
+      startTime: draft.startTime,
+      endTime: draft.endTime,
+      dashKey: key,
+    }));
 
     const session: DashSession = {
       id: `dash-${key}`,
@@ -132,7 +114,8 @@ export function reduceImportBatch(latest: AppData, drafts: DashDraft[]): ImportB
       sessions: [session, ...next.sessions],
     };
     saved += 1;
+    savedIndexes.push(index);
   });
 
-  return { next, saved, duplicates, skipped, ambiguous, notes };
+  return { next, saved, savedIndexes, duplicates, skipped, ambiguous, notes };
 }
