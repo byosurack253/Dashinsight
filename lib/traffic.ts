@@ -1,3 +1,4 @@
+import { authUrl } from './authApi';
 import { TRAFFIC_UNSET } from './scoreOffer';
 import type { TrafficEstimate } from './types';
 
@@ -13,7 +14,7 @@ export async function estimateOfferTraffic(pickup: string, dropoff: string): Pro
     };
   }
   try {
-    const response = await fetch('/offer-traffic', {
+    const response = await fetch(authUrl('/offer-traffic'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pickup, dropoff }),
