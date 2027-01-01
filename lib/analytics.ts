@@ -13,8 +13,17 @@ export function statsForRange(data: AppData, range: DateRange): RangeStats {
   const accepted = offers.filter((item) => item.accepted).length;
   const sessions = data.sessions.filter((item) => inRange(item.date, range));
   const totalEarnings = round2(deliveries.reduce((sum, item) => sum + item.total, 0));
-  const basePay = round2(deliveries.reduce((sum, item) => sum + item.basePay, 0));
-  const tips = round2(deliveries.reduce((sum, item) => sum + item.tip, 0));
+  let basePay = deliveries.reduce((sum, item) => sum + item.basePay, 0);
+  let tips = deliveries.reduce((sum, item) => sum + item.tip, 0);
+  for (const session of sessions) {
+    if (!session.dashKey) continue;
+    const rows = deliveries.filter((item) => item.dashKey === session.dashKey);
+    if (!rows.length) continue;
+    if (session.basePay && rows.every((item) => !item.basePay)) basePay += session.basePay;
+    if (session.tip && rows.every((item) => !item.tip)) tips += session.tip;
+  }
+  basePay = round2(basePay);
+  tips = round2(tips);
   const dashMinutes = sessions.reduce((sum, item) => sum + item.dashMinutes, 0);
   const activeMinutes = sessions.reduce((sum, item) => sum + item.activeMinutes, 0);
   const previous = previousRange(range);

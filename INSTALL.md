@@ -8,8 +8,8 @@ Download: https://github.com/byosurack253/Dashinsight/releases/download/android-
 
 - Package: `app.dashinsight.local`
 - Version: `1.0.0` (`versionCode` 1)
-- SHA-256: `03ca2192e27817c9be1874d34ab6dca986b8ae3c032110ee0fb81ba9b3d18d2b`
-- Size: 28,492,467 bytes (27 MB), smaller arm64 release build with DashInsight Pro
+- SHA-256: `08f67e97a1e5fb9601f36c3eb95ed61206477ada112ea534fc944a95de66443c`
+- Size: 28,909,122 bytes (28 MB), smaller arm64 release build with on-device photo reading
 - ABI: `arm64-v8a`, which covers current Android phones
 - Native libraries are compressed in the APK. Release minify and resource shrinking are on.
 - Signed with the local debug keystore so the phone can install it. Android may show a Play Protect warning.
@@ -23,7 +23,8 @@ Download: https://github.com/byosurack253/Dashinsight/releases/download/android-
 3. If Android blocks the install, open Settings and allow installs from the app that opened the APK.
 4. Tap Install. If Play Protect asks, choose to install anyway only if you trust this build.
 5. Open DashInsight.
-6. Allow photos when importing screenshots. Allow the camera when Scan Offer asks. Allow notifications if Live Screen Capture asks.
+6. Allow photos when importing screenshots. Allow the camera when photographing another phone's DoorDash screen or when Scan Offer asks. Allow notifications if Live Screen Capture asks.
+7. If a photo cannot be read, the review screen says why and leaves the date blank. It does not fill the old sample date.
 
 This download APK is `arm64-v8a`. It installs on current 64-bit Android phones. It does not install on 32-bit-only devices or x86 emulators.
 

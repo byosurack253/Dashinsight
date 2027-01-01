@@ -19,6 +19,8 @@ export default function EarningsScreen() {
   const dayCount = Math.max(days.length, 1);
   const perDay = stats.totalEarnings / dayCount;
   const perHour = stats.activeMinutes ? stats.totalEarnings / (stats.activeMinutes / 60) : 0;
+  const perDashHour = stats.dashMinutes ? stats.totalEarnings / (stats.dashMinutes / 60) : 0;
+  const splitListed = stats.basePay > 0 || stats.tips > 0;
   const perDelivery = stats.deliveries ? stats.totalEarnings / stats.deliveries : 0;
 
   return (
@@ -33,9 +35,11 @@ export default function EarningsScreen() {
           {stats.earningsChangePct >= 0 ? '+' : ''}
           {pct(stats.earningsChangePct)} vs {formatRangeLabel(previous)}
         </Text>
-        <Row label="DoorDash Pay" value={money(stats.basePay)} />
-        <Row label="Customer Tips" value={money(stats.tips)} />
+        <Row label="DoorDash base pay" value={splitListed ? money(stats.basePay) : 'Not listed separately'} />
+        <Row label="Customer tips" value={splitListed ? money(stats.tips) : 'Not listed separately'} />
         <Row label="Total" value={money(stats.totalEarnings)} bold />
+        <Row label="Hourly from active time" value={stats.activeMinutes ? money(perHour) : 'Needs active time'} />
+        <Row label="Hourly from dash time" value={stats.dashMinutes ? money(perDashHour) : 'Needs dash time'} />
       </Card>
       <Card>
         <BarChart values={values.length ? values : [0]} labels={labels.length ? labels : ['']} />

@@ -8,6 +8,7 @@ import { useApp } from '@/context/AppProvider';
 import { earningsByDate, statsForRange } from '@/lib/analytics';
 import { eachDate, formatRangeLabel, previousRange, weekdayShort } from '@/lib/dates';
 import { hoursMinutes, money, pct } from '@/lib/format';
+import { weeklyProfit } from '@/lib/profit';
 
 export default function DashboardScreen() {
   const { data, range } = useApp();
@@ -20,6 +21,7 @@ export default function DashboardScreen() {
   const labels = chartDays.map((date) => (days.length <= 7 ? weekdayShort(date) : date.slice(5)));
   const baseShare = stats.totalEarnings ? (stats.basePay / stats.totalEarnings) * 100 : 0;
   const tipShare = stats.totalEarnings ? (stats.tips / stats.totalEarnings) * 100 : 0;
+  const profit = weeklyProfit(data, range.end);
 
   return (
     <Screen>
@@ -56,14 +58,34 @@ export default function DashboardScreen() {
 
       <Card>
         <Text style={styles.sectionTitle}>Breakdown</Text>
-        <Breakdown label="DoorDash Pay" value={stats.basePay} share={baseShare} color={colors.red} />
-        <Breakdown label="Customer Tips" value={stats.tips} share={tipShare} color={colors.green} />
+        <Breakdown label="DoorDash base pay" value={stats.basePay} share={baseShare} color={colors.red} />
+        <Breakdown label="Customer tips" value={stats.tips} share={tipShare} color={colors.green} />
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Total Earnings</Text>
           <Text style={styles.totalValue}>{money(stats.totalEarnings)}</Text>
         </View>
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>Hourly from active time</Text>
+          <Text style={styles.totalValue}>{stats.activeMinutes ? money(stats.totalEarnings / (stats.activeMinutes / 60)) : '—'}</Text>
+        </View>
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>Hourly from dash time</Text>
+          <Text style={styles.totalValue}>{stats.dashMinutes ? money(stats.totalEarnings / (stats.dashMinutes / 60)) : '—'}</Text>
+        </View>
       </Card>
 
+      <Link href="/reports" asChild>
+        <Pressable>
+          <Card>
+            <Text style={styles.totalLabel}>Weekly profit kept</Text>
+            <Text style={styles.heroValue}>{money(profit.kept)}</Text>
+            <Text style={styles.empty}>
+              After {profit.milesRecorded ? `${profit.miles.toFixed(1)} miles` : 'miles not recorded'} and{' '}
+              {profit.timeRecorded ? 'recorded time' : 'time not recorded'}. Tap to share the recap.
+            </Text>
+          </Card>
+        </Pressable>
+      </Link>
       <Link href="/scan-offer" asChild>
         <Pressable style={styles.importBtn}>
           <Text style={styles.importText}>Scan Offer · Pro</Text>

@@ -10,6 +10,6 @@ OCR runs on device or in the browser. Drivers can review and correct extracted f
 
 iPhone cannot read another app's screen. On iOS, drivers import screenshots instead. Camera offer scan is a Pro feature and uses the camera when the driver grants access.
 
-DashInsight has a free tier and a Pro subscription. Free includes the dashboard, order history, and screenshot import. Pro includes live Android screen capture, camera deal scoring, TomTom traffic, and weekly profit reports. There are no ads. Subscription entitlement is stored on the device. The current build does not complete Apple or Google billing and does not collect payment card data. A development unlock can turn Pro on locally without a charge.
+DashInsight has a free tier and a Pro subscription. Free includes the dashboard, order history, screenshot import, and weekly profit. Pro includes the one-tap live offer score, the live hotspot map, live Android screen capture, and TomTom traffic. There are no ads. Subscription entitlement is stored on the device. The current build does not complete Apple or Google billing and does not collect payment card data. A development unlock can turn Pro on locally without a charge.
 
 Replace privacy@dashinsight.local with the publisher address before store submission.

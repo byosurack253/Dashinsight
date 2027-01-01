@@ -15,6 +15,11 @@ export interface Delivery {
   source: DataSource;
   notes?: string;
   area?: string;
+  miles?: number;
+  minutes?: number;
+  startTime?: string;
+  endTime?: string;
+  dashKey?: string;
 }
 
 export interface Offer {
@@ -30,12 +35,19 @@ export interface DashSession {
   date: string;
   dashMinutes: number;
   activeMinutes: number;
+  startTime?: string;
+  endTime?: string;
+  total?: number;
+  basePay?: number;
+  tip?: number;
+  dashKey?: string;
 }
 
 export interface Goals {
   weeklyEarnings: number;
   weeklyDeliveries: number;
   dailyEarnings: number;
+  costPerMile?: number;
 }
 
 export interface AppData {
@@ -96,6 +108,8 @@ export interface ExtractedFields {
   rawText: string;
   imageUri: string;
   area?: string;
+  miles?: string;
+  minutes?: string;
 }
 
 export interface RangeStats {

@@ -7,6 +7,7 @@ declare class DashinsightCaptureModule extends NativeModule {
   startShare(): Promise<boolean>;
   stopShare(): Promise<boolean>;
   captureFrame(): Promise<CaptureFrame>;
+  recognizeImage(uri: string): Promise<string>;
 }
 
 export default requireNativeModule<DashinsightCaptureModule>('DashinsightCapture');

@@ -58,7 +58,13 @@
         }
       ],
       "expo-secure-store",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "DashInsight uses a rounded location only when you opt in to share an anonymous hotspot."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

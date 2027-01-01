@@ -14,13 +14,8 @@ import {
   type StoreProductId,
 } from '@/lib/billing';
 
-const FREE_FEATURES = ['Dashboard', 'Order history', 'Screenshot import'];
-const PRO_FEATURES = [
-  'Live Android screen capture',
-  'Camera deal scoring',
-  'TomTom traffic',
-  'Weekly profit reports',
-];
+const FREE_FEATURES = ['Dashboard', 'Order history', 'Screenshot import', 'Weekly profit and shareable recap'];
+const PRO_FEATURES = ['One-tap live offer score', 'Live hotspot map', 'Live Android screen capture', 'TomTom traffic on the offer score'];
 
 export default function ProScreen() {
   const { isPro, entitlement, startTrial, unlockPro, clearUnlock } = useEntitlement();

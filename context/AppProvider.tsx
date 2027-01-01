@@ -4,7 +4,8 @@ import { rangeForPeriod, toISODate } from '@/lib/dates';
 import { orderTimestamp, readHotspotOptIn, shareHotspotReport } from '@/lib/hotspots';
 import { clearAllData, loadData, saveData } from '@/lib/storage';
 import { emptyData } from '@/lib/seed';
-import type { AppData, DateRange, Delivery, Goals, Period } from '@/lib/types';
+import { dashDuplicateKey } from '@/lib/dashKey';
+import type { AppData, DashSession, DateRange, Delivery, Goals, Period } from '@/lib/types';
 
 interface AppContextValue {
   ready: boolean;
@@ -14,6 +15,15 @@ interface AppContextValue {
   setPeriod: (period: Period) => void;
   setRange: (range: DateRange) => void;
   addDeliveries: (deliveries: Delivery[]) => Promise<void>;
+  importDash: (input: {
+    deliveries: Delivery[];
+    session?: DashSession;
+    date: string;
+    startTime: string;
+    endTime: string;
+    total: number;
+  }) => Promise<'saved' | 'duplicate'>;
+  dashLogged: (date: string, startTime: string, endTime: string, total: number) => boolean;
   updateGoals: (goals: Goals) => Promise<void>;
   clearEarnings: () => Promise<void>;
 }
@@ -95,6 +105,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [data, persist, session],
   );
 
+  const dashLogged = useCallback(
+    (date: string, startTime: string, endTime: string, total: number) => {
+      if (!data) return false;
+      const key = dashDuplicateKey(date, startTime, endTime, total);
+      return data.sessions.some((session) => {
+        if (session.dashKey === key) return true;
+        const sameDayTotal = session.date === date && (session.total ?? 0).toFixed(2) === total.toFixed(2);
+        const missingTime = !startTime || !endTime || !session.startTime || !session.endTime;
+        return sameDayTotal && missingTime;
+      }) || data.deliveries.some((delivery) => delivery.dashKey === key);
+    },
+    [data],
+  );
+
+  const importDash = useCallback(
+    async (input: {
+      deliveries: Delivery[];
+      session?: DashSession;
+      date: string;
+      startTime: string;
+      endTime: string;
+      total: number;
+    }) => {
+      if (!data) return 'duplicate' as const;
+      const key = dashDuplicateKey(input.date, input.startTime, input.endTime, input.total);
+      if (dashLogged(input.date, input.startTime, input.endTime, input.total)) return 'duplicate' as const;
+      const deliveries = input.deliveries.map((delivery) => ({ ...delivery, dashKey: key, startTime: input.startTime, endTime: input.endTime }));
+      const offers = deliveries.map((delivery, index) => ({
+        id: `imp-off-${Date.now()}-${index}`,
+        date: delivery.date,
+        merchant: delivery.merchant,
+        accepted: true,
+        deliveryId: delivery.id,
+      }));
+      const sessions = input.session ? [{ ...input.session, dashKey: key }, ...data.sessions] : data.sessions;
+      await persist({
+        ...data,
+        deliveries: [...deliveries, ...data.deliveries],
+        offers: [...offers, ...data.offers],
+        sessions,
+        sampleLoaded: false,
+      });
+      return 'saved' as const;
+    },
+    [data, persist, dashLogged],
+  );
+
   const updateGoals = useCallback(
     async (goals: Goals) => {
       if (!data) return;
@@ -118,10 +175,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPeriod,
       setRange,
       addDeliveries,
+      importDash,
+      dashLogged,
       updateGoals,
       clearEarnings,
     };
-  }, [ready, data, range, period, setPeriod, addDeliveries, updateGoals, clearEarnings]);
+  }, [ready, data, range, period, setPeriod, addDeliveries, importDash, dashLogged, updateGoals, clearEarnings]);
 
   if (!value) return null;
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

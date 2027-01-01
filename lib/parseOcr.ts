@@ -79,7 +79,7 @@ export function parseOcrText(rawText: string, imageUri: string): ExtractedFields
 }
 
 function normalizeDate(value: string): string {
-  if (!value) return '2024-05-19';
+  if (!value) return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const parsed = new Date(value);
   if (!Number.isNaN(parsed.getTime())) {
@@ -88,13 +88,13 @@ function normalizeDate(value: string): string {
     const day = String(parsed.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
   }
-  return '2024-05-19';
+  return '';
 }
 
 function normalizeTime(value: string): string {
-  if (!value) return '18:00';
+  if (!value) return '';
   const match = value.match(/(\d{1,2}):(\d{2})\s*([AP]M)?/i);
-  if (!match) return '18:00';
+  if (!match) return '';
   let hours = Number(match[1]);
   const minutes = match[2];
   const suffix = match[3]?.toUpperCase();

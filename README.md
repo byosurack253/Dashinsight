@@ -7,10 +7,11 @@ Local earnings tracker for DoorDash drivers. DashInsight helps you track earning
 - Dashboard, Earnings, Orders, Merchants, and More
 - Peak Times, Goals, Tip Insights, Time Optimization, and Reports
 - Screenshot import with on-device / in-browser OCR
-- Camera offer scan with good / borderline / skip scoring (Pro)
+- One-tap offer score from Scan Offer or a photo: TAKE or SKIP, dollars per mile, and traffic when available (Pro)
+- Live hotspot map from opted-in anonymous reports (Pro)
+- Weekly profit kept after miles and time, plus a shareable recap (Free)
 - Android live screen capture with MediaProjection, started by the driver (Pro)
-- Weekly profit reports (Pro)
-- Free tier: dashboard, order history, and screenshot import. No ads.
+- Free tier: dashboard, order history, screenshot import, and weekly profit. No ads.
 - Compact layout for split screen beside another app
 - Local persistence (SQLite on native, durable local storage on web)
 - Account sign-in with email, Google, and Apple. First launch starts at zero until the driver imports or scans.
@@ -37,7 +38,7 @@ Phone install steps are in [INSTALL.md](INSTALL.md). The Android sideload APK is
 
 ## OCR
 
-On web, DashInsight runs Tesseract.js in the browser against screenshots you pick. It looks for merchant names, dates, times, DoorDash pay, tips, and totals. If OCR misses a field, you can correct it on the review screen before saving.
+On Android, DashInsight reads screenshots and camera photos of another phone with on-device text recognition. On web, it reads screenshots in the browser. It looks for dash totals, start and end times, active time, offers, deliveries, merchant lines, DoorDash base pay, and customer tips. If a photo cannot be read, the review screen says why. If a field is missed, you can correct it before saving. A missing date is left blank.
 
 On Android live capture, DashInsight uses on-device ML Kit text recognition on frames from the share you started. The system capture indicator stays visible. iPhone cannot read another app's screen, so import is the path there. The browser also cannot read another app's screen.
 

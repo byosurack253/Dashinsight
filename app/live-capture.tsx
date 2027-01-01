@@ -85,6 +85,8 @@ function LiveCaptureBody() {
       status: 'completed',
       source: 'capture',
       area: draft.area?.trim() || undefined,
+      miles: Number(draft.miles) || undefined,
+      minutes: Number(draft.minutes) || undefined,
     };
     await addDeliveries([delivery]);
     router.replace('/(tabs)/orders');
@@ -139,6 +141,8 @@ function LiveCaptureBody() {
           <Field label="DoorDash Pay" value={draft.basePay} onChange={(basePay) => setDraft({ ...draft, basePay })} />
           <Field label="Tip" value={draft.tip} onChange={(tip) => setDraft({ ...draft, tip })} />
           <Field label="Total" value={draft.total} onChange={(total) => setDraft({ ...draft, total })} />
+          <Field label="Miles" value={draft.miles ?? ''} onChange={(miles) => setDraft({ ...draft, miles })} />
+          <Field label="Minutes" value={draft.minutes ?? ''} onChange={(minutes) => setDraft({ ...draft, minutes })} />
           <Text style={styles.raw}>{draft.rawText || 'No OCR text. Enter the fields manually.'}</Text>
           <PrimaryButton label="Save captured order" onPress={save} />
         </Card>

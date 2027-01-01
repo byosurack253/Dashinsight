@@ -6,6 +6,8 @@ export interface HotspotSummary {
   recentOrderCount: number;
   freshestAt: string;
   freshness: string;
+  lat?: number;
+  lon?: number;
 }
 
 function optInKey(accountId: string) {
@@ -36,12 +38,28 @@ export async function fetchHotspots(): Promise<{ ok: true; hotspots: HotspotSumm
   }
 }
 
+async function coarseLocation(): Promise<{ lat: number; lon: number } | null> {
+  try {
+    const Location = await import('expo-location');
+    const permission = await Location.requestForegroundPermissionsAsync();
+    if (!permission.granted) return null;
+    const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+    return {
+      lat: Math.round(position.coords.latitude * 100) / 100,
+      lon: Math.round(position.coords.longitude * 100) / 100,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function shareHotspotReport(area: string, occurredAt: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const location = await coarseLocation();
   try {
     const response = await fetch(authUrl('/hotspot-feed'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ area, occurredAt }),
+      body: JSON.stringify({ area, occurredAt, lat: location?.lat, lon: location?.lon }),
     });
     const body = (await response.json()) as { ok?: boolean; reason?: string };
     if (!response.ok || !body.ok) {

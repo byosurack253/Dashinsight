@@ -3,11 +3,12 @@ package expo.modules.dashinsightcapture
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import java.io.File
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -55,6 +56,23 @@ class DashinsightCaptureModule : Module() {
       true
     }
 
+    AsyncFunction("recognizeImage") { uri: String, promise: Promise ->
+      try {
+        val text = recognizeUri(uri)
+        if (text.isBlank()) {
+          promise.reject(
+            "E_OCR_EMPTY",
+            "The photo opened, but no text was found. Fill the frame with the DoorDash screen, avoid glare, and try again.",
+            null,
+          )
+          return@AsyncFunction
+        }
+        promise.resolve(text)
+      } catch (error: Exception) {
+        promise.reject("E_OCR", error.message ?: "Could not read text from this photo.", error)
+      }
+    }
+
     AsyncFunction("captureFrame") { promise: Promise ->
       if (!ScreenCaptureService.running) {
         promise.reject("E_NOT_CAPTURING", "Start screen share before capturing a frame.", null)
@@ -99,14 +117,43 @@ class DashinsightCaptureModule : Module() {
 
   private fun recognize(path: String): String {
     return try {
-      val bitmap = BitmapFactory.decodeFile(path) ?: return ""
-      val image = InputImage.fromBitmap(bitmap, 0)
-      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-      val result = runBlocking { recognizer.process(image).await() }
-      result.text ?: ""
+      recognizeUri(path)
     } catch (_: Exception) {
       ""
     }
+  }
+
+  private fun recognizeUri(raw: String): String {
+    val context = appContext.reactContext ?: throw IllegalStateException("DashInsight could not open the photo.")
+    val uri = photoUri(raw)
+    val image = try {
+      InputImage.fromFilePath(context, uri)
+    } catch (error: Exception) {
+      val copied = copyPhoto(context, uri)
+      try {
+        InputImage.fromFilePath(context, Uri.fromFile(copied))
+      } catch (copyError: Exception) {
+        throw IllegalStateException(error.message ?: copyError.message ?: "The photo could not be opened.", copyError)
+      }
+    }
+    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    val result = runBlocking { recognizer.process(image).await() }
+    return result.text?.trim().orEmpty()
+  }
+
+  private fun photoUri(raw: String): Uri {
+    return if (raw.startsWith("content://") || raw.startsWith("file://")) Uri.parse(raw) else Uri.fromFile(File(raw))
+  }
+
+  private fun copyPhoto(context: Context, uri: Uri): File {
+    val target = File(context.cacheDir, "dash-ocr-${System.currentTimeMillis()}.jpg")
+    context.contentResolver.openInputStream(uri)?.use { input ->
+      target.outputStream().use { output -> input.copyTo(output) }
+    } ?: throw IllegalStateException("The photo could not be opened.")
+    if (!target.exists() || target.length() == 0L) {
+      throw IllegalStateException("The photo file was empty.")
+    }
+    return target
   }
 
   companion object {

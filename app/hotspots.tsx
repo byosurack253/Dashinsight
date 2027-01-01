@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { HotspotMap } from '@/components/HotspotMap';
+import { ProGate } from '@/components/ProGate';
 import { Card, Header, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
@@ -14,6 +16,14 @@ import {
 } from '@/lib/hotspots';
 
 export default function HotspotsScreen() {
+  return (
+    <ProGate title="Hotspots" feature="Live hotspots">
+      <HotspotsBody />
+    </ProGate>
+  );
+}
+
+function HotspotsBody() {
   const { session } = useAuth();
   const { data } = useApp();
   const [optIn, setOptIn] = useState(false);
@@ -45,7 +55,7 @@ export default function HotspotsScreen() {
     if (!session) return;
     setOptIn(next);
     await writeHotspotOptIn(session.accountId, next);
-    setMessage(next ? 'Sharing is on. Only an area and a rounded time are sent.' : 'Sharing is off. New orders stay on this device.');
+    setMessage(next ? 'Sharing is on. Only an area, a rounded time, and a rounded location are sent.' : 'Sharing is off. New orders stay on this device.');
   }
 
   async function shareRecent() {
@@ -70,8 +80,9 @@ export default function HotspotsScreen() {
     <Screen>
       <Header title="Hotspots" back />
       <Text style={styles.copy}>
-        Hotspots come from drivers who opt in to share an anonymous recent order area and time. DashInsight does not show another driver's name, account, or exact route.
+        The live map uses opted-in anonymous reports. DashInsight does not show another driver's name, account, or exact route.
       </Text>
+      <HotspotMap hotspots={hotspots} />
       <Card>
         <View style={styles.row}>
           <View style={{ flex: 1 }}>

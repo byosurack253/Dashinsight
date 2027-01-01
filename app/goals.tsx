@@ -12,6 +12,7 @@ export default function GoalsScreen() {
   const stats = statsForRange(data, range);
   const [weeklyEarnings, setWeeklyEarnings] = useState(String(data.goals.weeklyEarnings));
   const [weeklyDeliveries, setWeeklyDeliveries] = useState(String(data.goals.weeklyDeliveries));
+  const [costPerMile, setCostPerMile] = useState(String(data.goals.costPerMile ?? 0.67));
   const earningsPct = data.goals.weeklyEarnings ? (stats.totalEarnings / data.goals.weeklyEarnings) * 100 : 0;
   const deliveryPct = data.goals.weeklyDeliveries ? (stats.deliveries / data.goals.weeklyDeliveries) * 100 : 0;
   const byDate = new Map(earningsByDate(data, range).map((item) => [item.date, item.total]));
@@ -63,6 +64,8 @@ export default function GoalsScreen() {
         <Text style={styles.section}>Edit goals</Text>
         <TextInput value={weeklyEarnings} onChangeText={setWeeklyEarnings} keyboardType="decimal-pad" style={styles.input} />
         <TextInput value={weeklyDeliveries} onChangeText={setWeeklyDeliveries} keyboardType="number-pad" style={styles.input} />
+        <Text style={styles.section}>Cost per mile</Text>
+        <TextInput value={costPerMile} onChangeText={setCostPerMile} keyboardType="decimal-pad" style={styles.input} />
         <PrimaryButton
           label="Save goals"
           onPress={() =>
@@ -70,6 +73,7 @@ export default function GoalsScreen() {
               weeklyEarnings: Number(weeklyEarnings) || data.goals.weeklyEarnings,
               weeklyDeliveries: Number(weeklyDeliveries) || data.goals.weeklyDeliveries,
               dailyEarnings: data.goals.dailyEarnings,
+              costPerMile: Number(costPerMile) >= 0 ? Number(costPerMile) : data.goals.costPerMile ?? 0.67,
             })
           }
         />

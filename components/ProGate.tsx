@@ -34,7 +34,7 @@ export function ProGate({
         <Text style={styles.kicker}>DashInsight Pro</Text>
         <Text style={styles.title}>{feature} is a Pro feature</Text>
         <Text style={styles.copy}>
-          Free stays usable: dashboard, order history, and screenshot import. Pro is $7.99 a month or $59.99 a year, with a 7-day trial. No ads.
+          Free stays usable: dashboard, order history, screenshot import, and weekly profit. Pro is $7.99 a month or $59.99 a year, with a 7-day trial. No ads.
         </Text>
         <Link href="/pro" asChild>
           <Pressable style={styles.button}>

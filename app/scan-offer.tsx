@@ -13,7 +13,7 @@ import type { OfferScan, OfferScore } from '@/lib/types';
 
 export default function ScanOfferScreen() {
   return (
-    <ProGate title="Scan Offer" feature="Camera deal scoring">
+    <ProGate title="Scan Offer" feature="One-tap live score">
       <ScanOfferBody />
     </ProGate>
   );
@@ -34,6 +34,8 @@ function ScanOfferBody() {
     try {
       const next = await recognizeOfferImage(uri);
       setScan(next);
+      const traffic = await estimateOfferTraffic(next.pickup, next.dropoff);
+      setScore(scoreOffer(next, data, traffic));
     } finally {
       setBusy(false);
     }
@@ -80,7 +82,7 @@ function ScanOfferBody() {
     <Screen>
       <Header title="Scan Offer" back />
       <Text style={styles.copy}>
-        Point the camera at another phone showing a live DoorDash offer. DashInsight reads pay, miles, time, merchant, and pickup or dropoff if they are visible, then scores the deal. You still accept or decline in DoorDash.
+        Point the camera at another phone showing a live DoorDash offer, or use a photo. DashInsight scores take or skip immediately, with dollars per mile and traffic when it is available. You still accept or decline in DoorDash.
       </Text>
 
       {!permission?.granted ? (
@@ -113,15 +115,16 @@ function ScanOfferBody() {
           <Field label="Pickup" value={scan.pickup} onChange={(pickup) => updateScan({ pickup })} />
           <Field label="Dropoff" value={scan.dropoff} onChange={(dropoff) => updateScan({ dropoff })} />
           <Text style={styles.raw}>{scan.rawText || 'No OCR text. Enter the fields manually.'}</Text>
-          <PrimaryButton label="Score this offer" onPress={() => void scoreCurrent()} />
+          <PrimaryButton label="Score again" onPress={() => void scoreCurrent()} />
         </Card>
       ) : null}
 
       {score ? (
         <Card>
-          <Text style={[styles.badge, score.recommendation === 'good' && styles.good, score.recommendation === 'skip' && styles.skip]}>
-            {score.recommendation === 'good' ? 'GOOD' : score.recommendation === 'skip' ? 'SKIP' : 'BORDERLINE'}
+          <Text style={[styles.badge, score.recommendation === 'good' ? styles.good : styles.skip]}>
+            {score.recommendation === 'good' ? 'TAKE' : 'SKIP'}
           </Text>
+          {score.recommendation === 'borderline' ? <Text style={styles.note}>The numbers are borderline, so the one-tap call is SKIP.</Text> : null}
           <Text style={styles.metric}>Pay ${score.pay.toFixed(2)}</Text>
           <Text style={styles.metric}>
             {score.miles || '—'} mi · {score.offerMinutes || '—'} min on the offer
