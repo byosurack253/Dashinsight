@@ -1,5 +1,4 @@
-import { mkdir, readFile, writeFile } from 'fs/promises';
-import path from 'path';
+import { sql } from './db';
 
 export interface HotspotReport {
   area: string;
@@ -17,12 +16,8 @@ export interface HotspotSummary {
   lon?: number;
 }
 
-const STORE = path.join(process.cwd(), '.data', 'hotspots.json');
 const MAX_AGE_MS = 3 * 60 * 60 * 1000;
 const STREET = /\b(st|street|ave|avenue|rd|road|blvd|drive|dr|ln|lane|way|court|ct|hwy|highway|apt|suite)\b/i;
-
-let memory: HotspotReport[] = [];
-let loaded = false;
 
 export function coarsenArea(input: string): string | null {
   const area = input.trim().replace(/\s+/g, ' ');
@@ -40,30 +35,20 @@ function roundTime(value: string): string | null {
 }
 
 async function loadReports(): Promise<HotspotReport[]> {
-  if (loaded) return memory;
-  try {
-    const raw = await readFile(STORE, 'utf8');
-    const parsed = JSON.parse(raw) as HotspotReport[];
-    memory = Array.isArray(parsed) ? parsed : [];
-  } catch {
-    memory = [];
-  }
-  loaded = true;
-  return memory;
-}
-
-async function saveReports(reports: HotspotReport[]) {
-  memory = reports;
-  loaded = true;
-  await mkdir(path.dirname(STORE), { recursive: true });
-  await writeFile(STORE, JSON.stringify(reports));
-}
-
-function fresh(reports: HotspotReport[], now = Date.now()) {
-  return reports.filter((report) => {
-    const time = new Date(report.occurredAt).getTime();
-    return Number.isFinite(time) && now - time <= MAX_AGE_MS && time - now <= 5 * 60 * 1000;
-  });
+  const rows = await sql<{ area: string; occurred_at: Date | string; lat: number | null; lon: number | null }>(
+    `select area, occurred_at, lat, lon
+     from hotspot_reports
+     where occurred_at >= now() - interval '3 hours'
+       and occurred_at <= now() + interval '5 minutes'
+     order by occurred_at desc
+     limit 500`,
+  );
+  return rows.map((row) => ({
+    area: row.area,
+    occurredAt: new Date(row.occurred_at).toISOString(),
+    lat: row.lat ?? undefined,
+    lon: row.lon ?? undefined,
+  }));
 }
 
 export function freshnessLabel(iso: string, now = Date.now()): string {
@@ -124,14 +109,17 @@ export async function addHotspotReport(
     lat = geocoded?.lat;
     lon = geocoded?.lon;
   }
-  const reports = fresh(await loadReports());
-  reports.push({ area, occurredAt, lat, lon });
-  await saveReports(reports.slice(-500));
+  await sql(
+    `insert into hotspot_reports (area, occurred_at, lat, lon)
+     values ($1, $2, $3, $4)`,
+    [area, occurredAt, lat ?? null, lon ?? null],
+  );
+  await sql(`delete from hotspot_reports where occurred_at < now() - interval '3 hours'`);
   return { ok: true };
 }
 
 export async function listHotspots(): Promise<HotspotSummary[]> {
-  const reports = fresh(await loadReports());
+  const reports = await loadReports();
   const groups = new Map<string, { area: string; count: number; freshestAt: string; lat?: number; lon?: number }>();
   for (const report of reports) {
     const key = report.area.toLowerCase();

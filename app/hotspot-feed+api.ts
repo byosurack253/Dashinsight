@@ -1,5 +1,27 @@
 import { addHotspotReport, listHotspots } from '../server/hotspots';
 
+const WINDOW_MS = 10 * 60 * 1000;
+const MAX_REQUESTS = 30;
+const hits = new Map<string, number[]>();
+
+function callerKey(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  return forwarded || 'unknown';
+}
+
+function overLimit(request: Request): boolean {
+  const key = callerKey(request);
+  const now = Date.now();
+  const recent = (hits.get(key) ?? []).filter((stamp) => now - stamp < WINDOW_MS);
+  if (recent.length >= MAX_REQUESTS) {
+    hits.set(key, recent);
+    return true;
+  }
+  recent.push(now);
+  hits.set(key, recent);
+  return false;
+}
+
 export async function GET() {
   return Response.json({
     hosted: true,
@@ -8,6 +30,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (overLimit(request)) {
+    return Response.json({ ok: false, reason: 'Too many hotspot reports were sent. Try again later.' }, { status: 429 });
+  }
   let area = '';
   let occurredAt = '';
   let lat: unknown;
