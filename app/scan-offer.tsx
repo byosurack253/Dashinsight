@@ -2,6 +2,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ProGate } from '@/components/ProGate';
 import { Card, Header, PrimaryButton, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
@@ -11,6 +12,14 @@ import { estimateOfferTraffic } from '@/lib/traffic';
 import type { OfferScan, OfferScore } from '@/lib/types';
 
 export default function ScanOfferScreen() {
+  return (
+    <ProGate title="Scan Offer" feature="Camera deal scoring">
+      <ScanOfferBody />
+    </ProGate>
+  );
+}
+
+function ScanOfferBody() {
   const { data } = useApp();
   const cameraRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();

@@ -1,6 +1,7 @@
 import { Link, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ProGate } from '@/components/ProGate';
 import { Card, Header, PrimaryButton, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
@@ -16,6 +17,14 @@ import { parseMoney, round2 } from '@/lib/format';
 import type { Delivery, ExtractedFields } from '@/lib/types';
 
 export default function LiveCaptureScreen() {
+  return (
+    <ProGate title="Live Screen Capture" feature="Live Android screen capture">
+      <LiveCaptureBody />
+    </ProGate>
+  );
+}
+
+function LiveCaptureBody() {
   const router = useRouter();
   const { addDeliveries } = useApp();
   const { width } = useWindowDimensions();

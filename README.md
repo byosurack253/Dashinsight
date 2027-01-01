@@ -7,8 +7,10 @@ Local earnings tracker for DoorDash drivers. DashInsight helps you track earning
 - Dashboard, Earnings, Orders, Merchants, and More
 - Peak Times, Goals, Tip Insights, Time Optimization, and Reports
 - Screenshot import with on-device / in-browser OCR
-- Camera offer scan with good / borderline / skip scoring
-- Android live screen capture with MediaProjection, started by the driver
+- Camera offer scan with good / borderline / skip scoring (Pro)
+- Android live screen capture with MediaProjection, started by the driver (Pro)
+- Weekly profit reports (Pro)
+- Free tier: dashboard, order history, and screenshot import. No ads.
 - Compact layout for split screen beside another app
 - Local persistence (SQLite on native, durable local storage on web)
 - Sample week seeded on first launch so every screen has data
@@ -39,6 +41,21 @@ On Android live capture, DashInsight uses on-device ML Kit text recognition on f
 ## Offer scoring
 
 Scan Offer reads pay, miles, estimated time, merchant, and pickup or dropoff if visible. It scores dollars per mile, dollars per hour, and your stored earnings history. When `TOMTOM_API_KEY` is set on the server and pickup and dropoff can be geocoded, DashInsight asks TomTom for a traffic-aware route, then scores with the traffic-adjusted time and dollars per hour. The key is read only from that server environment variable. If the key is unset, or geocoding or routing fails, the score uses the offer's own time and says traffic was not included. You still accept or decline in DoorDash.
+
+## Pro subscription
+
+DashInsight Pro is `$7.99` a month or `$59.99` a year, with a 7-day trial. There are no ads.
+
+Store product ids:
+
+- `app.dashinsight.local.pro.monthly`
+- `app.dashinsight.local.pro.yearly`
+
+The app checks a local entitlement. Apple and Google billing are not connected, because real charges need store accounts and the subscription products in App Store Connect and Play Console. Until then, the Pro screen has a development unlock and a development trial. Those buttons do not charge a card. Free features stay available when Pro is off.
+
+No payment secret, store key, or `TOMTOM_API_KEY` belongs in the client.
+
+What a store listing still needs before real charges can run is in [STORE.md](STORE.md).
 
 ## Privacy
 

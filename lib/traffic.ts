@@ -5,6 +5,13 @@ const TRAFFIC_FAILED =
   'Traffic was not included. Pickup or dropoff could not be routed with live traffic.';
 
 export async function estimateOfferTraffic(pickup: string, dropoff: string): Promise<TrafficEstimate> {
+  const { entitlementIsActive, loadEntitlement } = await import('./billing');
+  if (!entitlementIsActive(await loadEntitlement())) {
+    return {
+      included: false,
+      reason: 'Traffic was not included. TomTom traffic is a DashInsight Pro feature.',
+    };
+  }
   try {
     const response = await fetch('/offer-traffic', {
       method: 'POST',

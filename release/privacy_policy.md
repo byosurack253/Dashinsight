@@ -8,6 +8,8 @@ Data stays on device. No DoorDash or marketplace login, no marketplace automatio
 
 OCR runs on device or in the browser. Drivers can review and correct extracted fields before saving. Offer scores use pay, miles, time, and earnings history stored on the device. When a server-side TomTom key is available and pickup and dropoff can be geocoded, those two places are sent to the DashInsight server and then to TomTom to estimate travel time with traffic. DashInsight does not store those places for traffic lookup. If the key is unset, or geocoding or routing fails, traffic is not included. Android live capture shows the system screen-capture indicator and a DashInsight notification while sharing is on.
 
-iPhone cannot read another app's screen. On iOS, drivers import screenshots instead. Camera offer scan is available when the driver grants camera access.
+iPhone cannot read another app's screen. On iOS, drivers import screenshots instead. Camera offer scan is a Pro feature and uses the camera when the driver grants access.
+
+DashInsight has a free tier and a Pro subscription. Free includes the dashboard, order history, and screenshot import. Pro includes live Android screen capture, camera deal scoring, TomTom traffic, and weekly profit reports. There are no ads. Subscription entitlement is stored on the device. The current build does not complete Apple or Google billing and does not collect payment card data. A development unlock can turn Pro on locally without a charge.
 
 Replace privacy@dashinsight.local with the publisher address before store submission.

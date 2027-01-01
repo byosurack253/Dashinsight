@@ -64,7 +64,7 @@ export default function DashboardScreen() {
 
       <Link href="/scan-offer" asChild>
         <Pressable style={styles.importBtn}>
-          <Text style={styles.importText}>Scan Offer</Text>
+          <Text style={styles.importText}>Scan Offer · Pro</Text>
         </Pressable>
       </Link>
       <Link href="/import" asChild>
@@ -74,7 +74,7 @@ export default function DashboardScreen() {
       </Link>
       <Link href="/live-capture" asChild>
         <Pressable style={styles.liveBtn}>
-          <Text style={styles.liveText}>Live Screen Capture</Text>
+          <Text style={styles.liveText}>Live Screen Capture · Pro</Text>
         </Pressable>
       </Link>
     </Screen>
