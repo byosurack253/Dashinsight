@@ -92,6 +92,9 @@ export default function OrdersScreen() {
                   <Text style={styles.meta}>
                     {money(order.basePay)} Dash Pay · {money(order.tip)} Tip
                     {order.status === 'cancelled' ? ' · Cancelled' : ''}
+                    {order.dashKey && data.sessions.some((session) => session.dashKey === order.dashKey && session.possibleDuplicate)
+                      ? ' · Possible duplicate'
+                      : ''}
                   </Text>
                 </Card>
               </Pressable>

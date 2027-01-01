@@ -6,13 +6,58 @@ export function completedInRange(data: AppData, range: DateRange): Delivery[] {
   return data.deliveries.filter((item) => item.status === 'completed' && inRange(item.date, range));
 }
 
+export interface DashDelta {
+  dashKey: string;
+  date: string;
+  acceptedTotal: number;
+  deliveryTotal: number;
+  delta: number;
+}
+
+export function dashDeltas(data: AppData, range?: DateRange): DashDelta[] {
+  const deliveries = data.deliveries.filter((item) => item.status === 'completed' && (!range || inRange(item.date, range)));
+  const deltas: DashDelta[] = [];
+  for (const session of data.sessions) {
+    if (!session.dashKey || session.total === undefined) continue;
+    if (range && !inRange(session.date, range)) continue;
+    const rows = deliveries.filter((item) => item.dashKey === session.dashKey);
+    if (!rows.length) continue;
+    const deliveryTotal = round2(rows.reduce((sum, item) => sum + item.total, 0));
+    const acceptedTotal = round2(session.total);
+    const delta = round2(acceptedTotal - deliveryTotal);
+    if (delta !== 0) {
+      deltas.push({ dashKey: session.dashKey, date: session.date, acceptedTotal, deliveryTotal, delta });
+    }
+  }
+  return deltas;
+}
+
+export function acceptedEarnings(data: AppData, range: DateRange): number {
+  const deliveries = completedInRange(data, range);
+  const sessions = data.sessions.filter((item) => inRange(item.date, range));
+  const counted = new Set<string>();
+  let total = 0;
+  for (const session of sessions) {
+    if (!session.dashKey || session.total === undefined) continue;
+    const rows = deliveries.filter((item) => item.dashKey === session.dashKey);
+    if (!rows.length) continue;
+    total += session.total;
+    counted.add(session.dashKey);
+  }
+  for (const delivery of deliveries) {
+    if (delivery.dashKey && counted.has(delivery.dashKey)) continue;
+    total += delivery.total;
+  }
+  return round2(total);
+}
+
 export function statsForRange(data: AppData, range: DateRange): RangeStats {
   const deliveries = completedInRange(data, range);
   const cancelled = data.deliveries.filter((item) => item.status === 'cancelled' && inRange(item.date, range)).length;
   const offers = data.offers.filter((item) => inRange(item.date, range));
   const accepted = offers.filter((item) => item.accepted).length;
   const sessions = data.sessions.filter((item) => inRange(item.date, range));
-  const totalEarnings = round2(deliveries.reduce((sum, item) => sum + item.total, 0));
+  const totalEarnings = acceptedEarnings(data, range);
   let basePay = deliveries.reduce((sum, item) => sum + item.basePay, 0);
   let tips = deliveries.reduce((sum, item) => sum + item.tip, 0);
   for (const session of sessions) {
@@ -27,9 +72,7 @@ export function statsForRange(data: AppData, range: DateRange): RangeStats {
   const dashMinutes = sessions.reduce((sum, item) => sum + item.dashMinutes, 0);
   const activeMinutes = sessions.reduce((sum, item) => sum + item.activeMinutes, 0);
   const previous = previousRange(range);
-  const previousEarnings = round2(
-    completedInRange(data, previous).reduce((sum, item) => sum + item.total, 0),
-  );
+  const previousEarnings = acceptedEarnings(data, previous);
   const earningsChangePct = previousEarnings === 0 ? 0 : ((totalEarnings - previousEarnings) / previousEarnings) * 100;
 
   return {
@@ -51,7 +94,17 @@ export function statsForRange(data: AppData, range: DateRange): RangeStats {
 
 export function earningsByDate(data: AppData, range: DateRange): { date: string; total: number }[] {
   const map = new Map<string, number>();
-  for (const delivery of completedInRange(data, range)) {
+  const deliveries = completedInRange(data, range);
+  const counted = new Set<string>();
+  for (const session of data.sessions.filter((item) => inRange(item.date, range))) {
+    if (!session.dashKey || session.total === undefined) continue;
+    const rows = deliveries.filter((item) => item.dashKey === session.dashKey);
+    if (!rows.length) continue;
+    map.set(session.date, round2((map.get(session.date) ?? 0) + session.total));
+    counted.add(session.dashKey);
+  }
+  for (const delivery of deliveries) {
+    if (delivery.dashKey && counted.has(delivery.dashKey)) continue;
     map.set(delivery.date, round2((map.get(delivery.date) ?? 0) + delivery.total));
   }
   return [...map.entries()]

@@ -43,6 +43,9 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# generated browser test bundle
+tests/browser-bundle.js
+
 # generated native folders
 /ios
 /android

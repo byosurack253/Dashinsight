@@ -1,53 +1,84 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { emptyData } from './seed';
 import type { AppData } from './types';
+import type { Backend } from './storageBackend';
+import { createIdbBackend } from './storageIdbBackend';
+import {
+  commitAccount,
+  createEmptyAccount,
+  exportAccount,
+  loadAccount,
+  previewLegacyRecord,
+  restoreAccount,
+  type Read,
+} from './storageService';
 
-let activeAccountId: string | null = null;
+export type { Read };
+export { previewLegacyRecord };
 
-export function setStorageAccount(accountId: string | null) {
-  activeAccountId = accountId;
-}
+let backend: Backend | null = null;
 
-function storageKey() {
-  return activeAccountId ? `dashinsight.account.${activeAccountId}.v1` : 'dashinsight.account.signed-out.v1';
-}
-
-async function readRaw(): Promise<string | null> {
-  return AsyncStorage.getItem(storageKey());
-}
-
-async function writeRaw(value: string): Promise<void> {
-  await AsyncStorage.setItem(storageKey(), value);
-}
-
-export async function loadData(): Promise<AppData> {
-  const raw = await readRaw();
-  if (!raw) {
-    const empty = emptyData();
-    await saveData(empty);
-    return empty;
+export async function getBackend(): Promise<Backend> {
+  if (typeof indexedDB === 'undefined') {
+    throw new Error('IndexedDB unavailable');
   }
+  if (!backend) backend = createIdbBackend();
+  return backend;
+}
+
+async function withBackend<T>(fn: (db: Backend) => Promise<T>): Promise<T> {
+  return fn(await getBackend());
+}
+
+export async function loadAccountData(accountId: string): Promise<Read> {
   try {
-    const parsed = JSON.parse(raw) as AppData;
-    if (parsed.sampleLoaded) {
-      const empty = emptyData();
-      await saveData(empty);
-      return empty;
-    }
-    return parsed;
-  } catch {
-    const empty = emptyData();
-    await saveData(empty);
-    return empty;
+    return await withBackend((db) => loadAccount(db, accountId));
+  } catch (error) {
+    return { status: 'unavailable', error };
   }
 }
 
-export async function saveData(data: AppData): Promise<void> {
-  await writeRaw(JSON.stringify({ ...data, sampleLoaded: false }));
+export async function createAccountData(accountId: string, current: () => boolean, data?: AppData): Promise<string> {
+  return withBackend((db) =>
+    data
+      ? commitAccount(db, accountId, current, { kind: 'create', data })
+      : createEmptyAccount(db, accountId, current),
+  );
 }
 
-export async function clearAllData(): Promise<AppData> {
-  const empty = emptyData();
-  await saveData(empty);
-  return empty;
+export async function updateAccountData(
+  accountId: string,
+  current: () => boolean,
+  apply: (latest: AppData) => AppData,
+): Promise<string> {
+  return withBackend((db) => commitAccount(db, accountId, current, { kind: 'update', apply }));
+}
+
+export async function migrateAccountData(
+  accountId: string,
+  current: () => boolean,
+  expectedRaw: string,
+): Promise<string> {
+  return withBackend((db) => commitAccount(db, accountId, current, { kind: 'migrate', expectedRaw, confirmed: true }));
+}
+
+export async function recoverAccountData(
+  accountId: string,
+  current: () => boolean,
+  expectedRaw: string,
+  data: AppData,
+): Promise<string> {
+  return withBackend((db) =>
+    commitAccount(db, accountId, current, { kind: 'recover', expectedRaw, data, confirmed: true }),
+  );
+}
+
+export async function exportAccountData(accountId: string): Promise<Record<string, string>> {
+  return withBackend((db) => exportAccount(db, accountId));
+}
+
+export async function restoreAccountData(
+  accountId: string,
+  dump: Record<string, string>,
+  current: () => boolean,
+): Promise<void> {
+  return withBackend((db) => restoreAccount(db, accountId, dump, current));
 }

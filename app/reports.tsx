@@ -4,11 +4,14 @@ import { colors } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
 import { formatRangeLabel } from '@/lib/dates';
 import { hoursMinutes, money } from '@/lib/format';
+import { dashDeltas } from '@/lib/analytics';
 import { weeklyProfit, weeklyRecapText } from '@/lib/profit';
 
 export default function ReportsScreen() {
   const { data, range } = useApp();
   const profit = weeklyProfit(data, range.end);
+  const deltas = dashDeltas(data, profit.week);
+  const possible = data.sessions.filter((session) => session.possibleDuplicate).length;
 
   async function shareRecap() {
     const message = weeklyRecapText(profit);
@@ -30,6 +33,13 @@ export default function ReportsScreen() {
         <Text style={styles.hero}>{money(profit.kept)}</Text>
         <Text style={styles.kicker}>Kept after miles and time</Text>
         <Text style={styles.line}>Earnings {money(profit.earnings)}</Text>
+        {deltas.map((item) => (
+          <Text key={item.dashKey} style={styles.line}>
+            Dash {item.date} accepted {money(item.acceptedTotal)}; deliveries {money(item.deliveryTotal)}; delta{' '}
+            {money(item.delta)}
+          </Text>
+        ))}
+        {possible ? <Text style={styles.line}>Possible duplicates flagged for review: {possible}</Text> : null}
         <Text style={styles.line}>
           Miles {profit.milesRecorded ? profit.miles.toFixed(1) : 'not recorded'}
         </Text>

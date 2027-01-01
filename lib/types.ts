@@ -41,6 +41,7 @@ export interface DashSession {
   basePay?: number;
   tip?: number;
   dashKey?: string;
+  possibleDuplicate?: boolean;
 }
 
 export interface Goals {
