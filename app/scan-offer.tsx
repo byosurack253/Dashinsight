@@ -7,6 +7,7 @@ import { colors, radius } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
 import { recognizeOfferImage } from '@/lib/ocr';
 import { scoreOffer } from '@/lib/scoreOffer';
+import { estimateOfferTraffic } from '@/lib/traffic';
 import type { OfferScan, OfferScore } from '@/lib/types';
 
 export default function ScanOfferScreen() {
@@ -55,6 +56,17 @@ export default function ScanOfferScreen() {
     setScore(null);
   }
 
+  async function scoreCurrent() {
+    if (!scan) return;
+    setBusy(true);
+    try {
+      const traffic = await estimateOfferTraffic(scan.pickup, scan.dropoff);
+      setScore(scoreOffer(scan, data, traffic));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Screen>
       <Header title="Scan Offer" back />
@@ -92,7 +104,7 @@ export default function ScanOfferScreen() {
           <Field label="Pickup" value={scan.pickup} onChange={(pickup) => updateScan({ pickup })} />
           <Field label="Dropoff" value={scan.dropoff} onChange={(dropoff) => updateScan({ dropoff })} />
           <Text style={styles.raw}>{scan.rawText || 'No OCR text. Enter the fields manually.'}</Text>
-          <PrimaryButton label="Score this offer" onPress={() => setScore(scoreOffer(scan, data))} />
+          <PrimaryButton label="Score this offer" onPress={() => void scoreCurrent()} />
         </Card>
       ) : null}
 
@@ -103,19 +115,27 @@ export default function ScanOfferScreen() {
           </Text>
           <Text style={styles.metric}>Pay ${score.pay.toFixed(2)}</Text>
           <Text style={styles.metric}>
-            {score.miles || '—'} mi · {score.minutes || '—'} min
+            {score.miles || '—'} mi · {score.offerMinutes || '—'} min on the offer
           </Text>
+          {score.trafficIncluded ? (
+            <Text style={styles.metric}>
+              Traffic-adjusted {score.trafficMinutes} min
+              {score.trafficDelayMinutes ? ` · ${score.trafficDelayMinutes} min delay` : ''}
+            </Text>
+          ) : null}
           <Text style={styles.metric}>${score.perMile.toFixed(2)} / mile</Text>
           <Text style={styles.metric}>${score.perHour.toFixed(2)} / hour</Text>
           <Text style={styles.metric}>History ${score.historyPay.toFixed(2)} / delivery</Text>
           <Text style={styles.metric}>History ${score.historyHourly.toFixed(2)} / active hour</Text>
           {score.merchantAvg ? <Text style={styles.metric}>Merchant history ${score.merchantAvg.toFixed(2)}</Text> : null}
-          <Text style={styles.note}>Traffic was not included. No live traffic or maps API is available without a key.</Text>
-          {score.reasons.map((reason) => (
-            <Text key={reason} style={styles.reason}>
-              {reason}
-            </Text>
-          ))}
+          <Text style={styles.note}>{score.trafficNote}</Text>
+          {score.reasons
+            .filter((reason) => reason !== score.trafficNote)
+            .map((reason) => (
+              <Text key={reason} style={styles.reason}>
+                {reason}
+              </Text>
+            ))}
           <Text style={styles.note}>Accept or decline this offer in DoorDash. DashInsight does not control the other app.</Text>
         </Card>
       ) : null}

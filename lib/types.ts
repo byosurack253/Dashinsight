@@ -61,17 +61,25 @@ export interface OfferScan {
   imageUri: string;
 }
 
+export type TrafficEstimate =
+  | { included: true; minutes: number; delayMinutes: number }
+  | { included: false; reason: string };
+
 export interface OfferScore {
   recommendation: 'good' | 'borderline' | 'skip';
   pay: number;
   miles: number;
   minutes: number;
+  offerMinutes: number;
+  trafficMinutes: number;
+  trafficDelayMinutes: number;
   perMile: number;
   perHour: number;
   historyPay: number;
   historyHourly: number;
   merchantAvg: number;
   trafficIncluded: boolean;
+  trafficNote: string;
   reasons: string[];
 }
 

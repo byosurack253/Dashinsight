@@ -36,7 +36,7 @@ On Android live capture, DashInsight uses on-device ML Kit text recognition on f
 
 ## Offer scoring
 
-Scan Offer reads pay, miles, estimated time, merchant, and pickup or dropoff if visible. It scores dollars per mile, dollars per hour, and your stored earnings history. If no live traffic or maps API key is available, traffic is left out and the score says so. You still accept or decline in DoorDash.
+Scan Offer reads pay, miles, estimated time, merchant, and pickup or dropoff if visible. It scores dollars per mile, dollars per hour, and your stored earnings history. When `TOMTOM_API_KEY` is set on the server and pickup and dropoff can be geocoded, DashInsight asks TomTom for a traffic-aware route, then scores with the traffic-adjusted time and dollars per hour. The key is read only from that server environment variable. If the key is unset, or geocoding or routing fails, the score uses the offer's own time and says traffic was not included. You still accept or decline in DoorDash.
 
 ## Privacy
 

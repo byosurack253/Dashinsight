@@ -1,10 +1,17 @@
 import { parseMoney, round2 } from './format';
-import type { AppData, OfferScan, OfferScore } from './types';
+import type { AppData, OfferScan, OfferScore, TrafficEstimate } from './types';
 
-export function scoreOffer(scan: OfferScan, data: AppData): OfferScore {
+export const TRAFFIC_UNSET =
+  'Traffic was not included. No live traffic or maps API is available without a key.';
+
+export function scoreOffer(scan: OfferScan, data: AppData, traffic?: TrafficEstimate): OfferScore {
   const pay = parseMoney(scan.pay);
   const miles = Number(scan.miles) || 0;
-  const minutes = Number(scan.minutes) || 0;
+  const offerMinutes = Number(scan.minutes) || 0;
+  const trafficIncluded = Boolean(traffic?.included && traffic.minutes > 0);
+  const minutes = trafficIncluded && traffic?.included ? traffic.minutes : offerMinutes;
+  const trafficMinutes = trafficIncluded && traffic?.included ? traffic.minutes : 0;
+  const trafficDelayMinutes = trafficIncluded && traffic?.included ? traffic.delayMinutes : 0;
   const perMile = miles > 0 ? round2(pay / miles) : 0;
   const perHour = minutes > 0 ? round2(pay / (minutes / 60)) : 0;
 
@@ -22,13 +29,27 @@ export function scoreOffer(scan: OfferScan, data: AppData): OfferScore {
     ? round2(merchantHistory.reduce((sum, item) => sum + item.total, 0) / merchantHistory.length)
     : 0;
 
+  const trafficNote = trafficIncluded
+    ? `Traffic was included. Traffic-adjusted time is ${minutes} min${
+        trafficDelayMinutes ? `, including ${trafficDelayMinutes} min of delay` : ''
+      }.`
+    : traffic && !traffic.included
+      ? traffic.reason
+      : TRAFFIC_UNSET;
+
   const reasons: string[] = [];
   reasons.push(miles > 0 ? `${moneyLabel(perMile)} per mile` : 'Miles were not read from the offer.');
-  reasons.push(minutes > 0 ? `${moneyLabel(perHour)} per hour from the estimated time` : 'Estimated time was not read from the offer.');
+  reasons.push(
+    minutes > 0
+      ? trafficIncluded
+        ? `${moneyLabel(perHour)} per hour from the traffic-adjusted time`
+        : `${moneyLabel(perHour)} per hour from the estimated time`
+      : 'Estimated time was not read from the offer.',
+  );
   if (historyPay) reasons.push(`Your stored average is ${moneyLabel(historyPay)} per delivery.`);
   if (historyHourly) reasons.push(`Your stored active pace is ${moneyLabel(historyHourly)} per hour.`);
   if (merchantAvg) reasons.push(`${scan.merchant} has averaged ${moneyLabel(merchantAvg)} in your history.`);
-  reasons.push('Traffic was not included. No live traffic or maps API is available without a key.');
+  reasons.push(trafficNote);
 
   let recommendation: OfferScore['recommendation'] = 'borderline';
   const hourlyFloor = Math.max(18, historyHourly ? historyHourly * 0.55 : 18);
@@ -49,12 +70,16 @@ export function scoreOffer(scan: OfferScan, data: AppData): OfferScore {
     pay,
     miles,
     minutes,
+    offerMinutes,
+    trafficMinutes,
+    trafficDelayMinutes,
     perMile,
     perHour,
     historyPay,
     historyHourly,
     merchantAvg,
-    trafficIncluded: false,
+    trafficIncluded,
+    trafficNote,
     reasons,
   };
 }
