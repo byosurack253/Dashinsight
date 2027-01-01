@@ -28,6 +28,8 @@ npx expo start
 
 Live screen capture needs an Android development or release build (`npx expo run:android`). Expo Go cannot load the MediaProjection module.
 
+Phone install steps are in [INSTALL.md](INSTALL.md). The Android sideload APK is built with `npx expo prebuild --platform android` and `./gradlew assembleRelease`. A signed iPhone IPA needs a Mac, Xcode, and an Apple developer account.
+
 ## OCR
 
 On web, DashInsight runs Tesseract.js in the browser against screenshots you pick. It looks for merchant names, dates, times, DoorDash pay, tips, and totals. If OCR misses a field, you can correct it on the review screen before saving.

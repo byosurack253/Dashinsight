@@ -1,0 +1,77 @@
+# Install DashInsight
+
+This build is for sideloading. It is not a Play Store or App Store release.
+
+The Android APK from this branch is `DashInsight-1.0.0.apk`.
+
+- Package: `app.dashinsight.local`
+- Version: `1.0.0` (`versionCode` 1)
+- SHA-256: `5fb0c7a841bfedd21b5af661b0bf09918de5e8e7448ef4c524462c73a7c6b7a7`
+- ABI: `arm64-v8a`, which covers current Android phones
+- Signed with the local debug keystore so the phone can install it. Android may show a Play Protect warning.
+
+`TOMTOM_API_KEY` is not in the APK. Scan Offer still scores when traffic is unavailable, and it says traffic was not included.
+
+## Android
+
+1. Copy `DashInsight-1.0.0.apk` onto the phone, or download it onto the phone.
+2. Open the APK from Files, Chrome, or Drive.
+3. If Android blocks the install, open Settings and allow installs from the app that opened the APK.
+4. Tap Install. If Play Protect asks, choose to install anyway only if you trust this build.
+5. Open DashInsight.
+6. Allow photos when importing screenshots. Allow the camera when Scan Offer asks. Allow notifications if Live Screen Capture asks.
+
+This download APK is `arm64-v8a`. It installs on current 64-bit Android phones. It does not install on 32-bit-only devices or x86 emulators.
+
+To rebuild the same APK on a machine with the Android SDK and JDK 17 or newer:
+
+```bash
+npm install
+npx expo prebuild --platform android --clean
+cd android
+./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+The APK is written to `android/app/build/outputs/apk/release/app-release.apk`.
+
+## iPhone
+
+A signed IPA cannot be made here. This machine is Linux, it has no Xcode, and there is no Apple developer account, signing certificate, or provisioning profile. iOS will not install an unsigned app on a physical iPhone.
+
+What is still missing for a phone install:
+
+- A Mac with Xcode
+- An Apple Developer Program membership for a distributable or TestFlight build
+- An Apple signing certificate and a provisioning profile for `app.dashinsight.local`
+
+A free Apple ID can install a development build from Xcode onto a phone for a short time, but that still needs a Mac. It does not produce a shareable signed IPA.
+
+### Expo Go, without a standalone install
+
+1. Install Expo Go from the App Store.
+2. On a computer with this repo:
+
+```bash
+npm install
+npx expo start
+```
+
+3. Scan the QR code with the iPhone camera and open it in Expo Go.
+
+Expo Go can run the earnings screens, screenshot import, and Scan Offer if the installed Expo Go matches Expo SDK 58. iPhone cannot read another app's screen, so live screen capture stays unavailable and import is the path there.
+
+### EAS path for a later signed iPhone build
+
+After an Apple Developer account exists:
+
+```bash
+npm install
+npx eas-cli login
+npx eas-cli build -p ios --profile preview
+```
+
+That cloud build still needs Apple credentials. EAS will ask for them. A simulator build can be made with `npx eas-cli build -p ios --profile ios-simulator`, but that build runs only on a Mac simulator and does not install on a physical iPhone.
+
+## Traffic
+
+The installed apps do not contain `TOMTOM_API_KEY`. The key stays on the server. If that server is not reachable, or the key is unset, Scan Offer uses the offer's own time and says traffic was not included.
