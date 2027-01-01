@@ -6,9 +6,10 @@ The Android APK from this branch is `DashInsight-1.0.0.apk`.
 
 - Package: `app.dashinsight.local`
 - Version: `1.0.0` (`versionCode` 1)
-- SHA-256: `e16ff80eb6e1bcc5ade71fcf8ba650684cf91bac5b6f4a439888e101ae403c11`
-- Size: 55,943,518 bytes (54 MB), built from `2bb9fcf` with DashInsight Pro
+- SHA-256: `03ca2192e27817c9be1874d34ab6dca986b8ae3c032110ee0fb81ba9b3d18d2b`
+- Size: 28,492,467 bytes (27 MB), smaller arm64 release build with DashInsight Pro
 - ABI: `arm64-v8a`, which covers current Android phones
+- Native libraries are compressed in the APK. Release minify and resource shrinking are on.
 - Signed with the local debug keystore so the phone can install it. Android may show a Play Protect warning.
 
 `TOMTOM_API_KEY` is not in the APK. Scan Offer still scores when traffic is unavailable, and it says traffic was not included.
@@ -30,7 +31,7 @@ To rebuild the same APK on a machine with the Android SDK and JDK 17 or newer:
 npm install
 npx expo prebuild --platform android --clean
 cd android
-./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true -Pandroid.enableMinifyInReleaseBuilds=true -Pandroid.enableShrinkResourcesInReleaseBuilds=true
 ```
 
 The APK is written to `android/app/build/outputs/apk/release/app-release.apk`.
