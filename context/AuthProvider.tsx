@@ -8,7 +8,12 @@ interface AuthContextValue {
   session: Session | null;
   createAccount: (email: string, password: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
-  completeProviderSignIn: (provider: 'google' | 'apple', subject: string, email: string | null) => Promise<void>;
+  completeProviderSignIn: (
+    provider: 'google' | 'apple',
+    subject: string,
+    email: string | null,
+    server?: { accountId?: string; token?: string },
+  ) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -50,11 +55,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(next);
   }, []);
 
-  const completeProviderSignIn = useCallback(async (provider: 'google' | 'apple', subject: string, email: string | null) => {
-    const next = await signInProvider(provider, subject, email);
-    await persistSession(next);
-    setSession(next);
-  }, []);
+  const completeProviderSignIn = useCallback(
+    async (
+      provider: 'google' | 'apple',
+      subject: string,
+      email: string | null,
+      server?: { accountId?: string; token?: string },
+    ) => {
+      const next = await signInProvider(provider, subject, email, server);
+      await persistSession(next);
+      setSession(next);
+    },
+    [],
+  );
 
   const signOut = useCallback(async () => {
     await persistSession(null);

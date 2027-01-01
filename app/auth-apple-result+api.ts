@@ -1,4 +1,5 @@
 import { takeAppleResult } from '../server/authProviders';
+import { signInProvider } from '../server/sessions';
 
 export async function GET(request: Request) {
   const nonce = new URL(request.url).searchParams.get('nonce') || '';
@@ -6,5 +7,7 @@ export async function GET(request: Request) {
   if (!identity) {
     return Response.json({ ok: false, reason: 'Apple sign-in result expired or was already used.' });
   }
-  return Response.json(identity);
+  const session = await signInProvider('apple', identity.subject, identity.email);
+  if (!session.ok) return Response.json(session);
+  return Response.json({ ...session, subject: identity.subject });
 }

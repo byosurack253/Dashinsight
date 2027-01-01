@@ -47,12 +47,22 @@ export default function SignInScreen() {
     if (!nonce) return;
     fetch(authUrl(`/auth-apple-result?nonce=${encodeURIComponent(nonce)}`))
       .then(async (response) => {
-        const body = (await response.json()) as { ok?: boolean; subject?: string; email?: string | null; reason?: string };
+        const body = (await response.json()) as {
+          ok?: boolean;
+          subject?: string;
+          accountId?: string;
+          token?: string;
+          email?: string | null;
+          reason?: string;
+        };
         if (!body.ok || !body.subject) {
           setMessage(body.reason || 'Apple sign-in was not verified.');
           return;
         }
-        await completeProviderSignIn('apple', body.subject, body.email ?? null);
+        await completeProviderSignIn('apple', body.subject, body.email ?? null, {
+          accountId: body.accountId,
+          token: body.token,
+        });
       })
       .catch(() => setMessage('Apple sign-in could not be verified.'));
   }, [params.apple_nonce, params.apple_error, completeProviderSignIn]);
@@ -100,12 +110,22 @@ export default function SignInScreen() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ identityToken: credential.identityToken }),
         });
-        const body = (await response.json()) as { ok?: boolean; subject?: string; email?: string | null; reason?: string };
+        const body = (await response.json()) as {
+          ok?: boolean;
+          subject?: string;
+          accountId?: string;
+          token?: string;
+          email?: string | null;
+          reason?: string;
+        };
         if (!body.ok || !body.subject) {
           setMessage(body.reason || 'Apple sign-in was not verified.');
           return;
         }
-        await completeProviderSignIn('apple', body.subject, body.email ?? credential.email ?? null);
+        await completeProviderSignIn('apple', body.subject, body.email ?? credential.email ?? null, {
+          accountId: body.accountId,
+          token: body.token,
+        });
       } catch (error) {
         setMessage(error instanceof Error ? error.message : 'Apple sign-in did not complete.');
       }
@@ -146,12 +166,22 @@ export default function SignInScreen() {
       return;
     }
     const response = await fetch(authUrl(`/auth-apple-result?nonce=${encodeURIComponent(nonce)}`));
-    const body = (await response.json()) as { ok?: boolean; subject?: string; email?: string | null; reason?: string };
+    const body = (await response.json()) as {
+      ok?: boolean;
+      subject?: string;
+      accountId?: string;
+      token?: string;
+      email?: string | null;
+      reason?: string;
+    };
     if (!body.ok || !body.subject) {
       setMessage(body.reason || 'Apple sign-in was not verified.');
       return;
     }
-    await completeProviderSignIn('apple', body.subject, body.email ?? null);
+    await completeProviderSignIn('apple', body.subject, body.email ?? null, {
+      accountId: body.accountId,
+      token: body.token,
+    });
   }
 
   return (
@@ -222,7 +252,12 @@ function GoogleSignInButton({
   onError,
 }: {
   clientId: string;
-  onSignedIn: (provider: 'google' | 'apple', subject: string, email: string | null) => Promise<void>;
+  onSignedIn: (
+    provider: 'google' | 'apple',
+    subject: string,
+    email: string | null,
+    server?: { accountId?: string; token?: string },
+  ) => Promise<void>;
   onError: (message: string) => void;
 }) {
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
@@ -248,12 +283,22 @@ function GoogleSignInButton({
       body: JSON.stringify({ idToken }),
     })
       .then(async (result) => {
-        const body = (await result.json()) as { ok?: boolean; subject?: string; email?: string | null; reason?: string };
-        if (!body.ok || !body.subject) {
+        const body = (await result.json()) as {
+          ok?: boolean;
+          subject?: string;
+          accountId?: string;
+          token?: string;
+          email?: string | null;
+          reason?: string;
+        };
+        if (!body.ok || !(body.subject || body.accountId) || !body.token) {
           onError(body.reason || 'Google sign-in was not verified.');
           return;
         }
-        await onSignedIn('google', body.subject, body.email ?? null);
+        await onSignedIn('google', body.subject || body.accountId || '', body.email ?? null, {
+          accountId: body.accountId,
+          token: body.token,
+        });
       })
       .catch(() => onError('Google sign-in could not be verified.'));
   }, [response, onError, onSignedIn]);

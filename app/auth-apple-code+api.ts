@@ -1,4 +1,5 @@
 import { exchangeAppleCode } from '../server/authProviders';
+import { signInProvider } from '../server/sessions';
 
 export async function POST(request: Request) {
   let code = '';
@@ -13,5 +14,9 @@ export async function POST(request: Request) {
   if (!code || !redirectUri) {
     return Response.json({ ok: false, reason: 'Apple did not return an authorization code.' });
   }
-  return Response.json(await exchangeAppleCode(code, redirectUri));
+  const verified = await exchangeAppleCode(code, redirectUri);
+  if (!verified.ok) return Response.json(verified);
+  const session = await signInProvider('apple', verified.subject, verified.email);
+  if (!session.ok) return Response.json(session);
+  return Response.json({ ...session, subject: verified.subject });
 }

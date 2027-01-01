@@ -1,4 +1,4 @@
-import { authUrl } from './authApi';
+import { authHeaders, authUrl, readServerToken } from './authApi';
 import { TRAFFIC_UNSET } from './scoreOffer';
 import type { TrafficEstimate } from './types';
 
@@ -13,10 +13,16 @@ export async function estimateOfferTraffic(pickup: string, dropoff: string): Pro
       reason: 'Traffic was not included. TomTom traffic is a DashInsight Pro feature.',
     };
   }
+  if (!(await readServerToken())) {
+    return {
+      included: false,
+      reason: 'Traffic was not included. Sign in with the DashInsight server before requesting traffic.',
+    };
+  }
   try {
     const response = await fetch(authUrl('/offer-traffic'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ pickup, dropoff }),
     });
     if (!response.ok) {

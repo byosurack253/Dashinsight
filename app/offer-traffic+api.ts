@@ -1,29 +1,22 @@
+import { consumeRateLimit } from '../server/rateLimit';
+import { requireSession } from '../server/sessions';
 import { lookupTraffic, TRAFFIC_FAILED } from '../server/tomtomTraffic';
 
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_REQUESTS = 20;
-const hits = new Map<string, number[]>();
-
-function callerKey(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  return forwarded || 'unknown';
-}
-
-function overLimit(request: Request): boolean {
-  const key = callerKey(request);
-  const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((stamp) => now - stamp < WINDOW_MS);
-  if (recent.length >= MAX_REQUESTS) {
-    hits.set(key, recent);
-    return true;
-  }
-  recent.push(now);
-  hits.set(key, recent);
-  return false;
-}
+const MAX_ACCOUNT_REQUESTS = 20;
+const MAX_GLOBAL_REQUESTS = 200;
 
 export async function POST(request: Request) {
-  if (overLimit(request)) {
+  const session = await requireSession(request);
+  if (session instanceof Response) return session;
+
+  if (!(await consumeRateLimit('traffic-global', MAX_GLOBAL_REQUESTS, WINDOW_MS))) {
+    return Response.json(
+      { included: false, reason: 'Traffic was not included. Too many traffic lookups were requested. Try again later.' },
+      { status: 429 },
+    );
+  }
+  if (!(await consumeRateLimit(`traffic:${session.id}`, MAX_ACCOUNT_REQUESTS, WINDOW_MS))) {
     return Response.json(
       { included: false, reason: 'Traffic was not included. Too many traffic lookups were requested. Try again later.' },
       { status: 429 },
