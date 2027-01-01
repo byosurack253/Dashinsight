@@ -1,19 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
 import { type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { colors, phoneMaxWidth, radius, spacing } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
 import { formatRangeLabel, shiftRange } from '@/lib/dates';
 import type { Period } from '@/lib/types';
 
 export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+  const { width } = useWindowDimensions();
+  const compact = width < 420;
+  const scrollStyle = [styles.scroll, compact && styles.scrollCompact];
   const body = scroll ? (
-    <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={scrollStyle} showsVerticalScrollIndicator={false}>
       {children}
     </ScrollView>
   ) : (
-    <View style={styles.scroll}>{children}</View>
+    <View style={scrollStyle}>{children}</View>
   );
   return (
     <View style={styles.page}>
@@ -143,6 +146,10 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     paddingBottom: 32,
     gap: spacing.md,
+  },
+  scrollCompact: {
+    padding: spacing.sm,
+    gap: spacing.sm,
   },
   header: {
     flexDirection: 'row',

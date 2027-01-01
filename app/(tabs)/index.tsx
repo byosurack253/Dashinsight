@@ -67,6 +67,11 @@ export default function DashboardScreen() {
           <Text style={styles.importText}>Import Screenshots</Text>
         </Pressable>
       </Link>
+      <Link href="/live-capture" asChild>
+        <Pressable style={styles.liveBtn}>
+          <Text style={styles.liveText}>Live Screen Capture</Text>
+        </Pressable>
+      </Link>
     </Screen>
   );
 }
@@ -141,4 +146,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   importText: { color: colors.text, fontWeight: '800', fontSize: 16 },
+  liveBtn: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingVertical: 14,
+    alignItems: 'center',
+    backgroundColor: colors.card,
+  },
+  liveText: { color: colors.text, fontWeight: '800', fontSize: 16 },
 });

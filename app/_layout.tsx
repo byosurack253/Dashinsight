@@ -29,6 +29,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="import" />
+          <Stack.Screen name="live-capture" />
           <Stack.Screen name="peak-times" />
           <Stack.Screen name="goals" />
           <Stack.Screen name="tips" />

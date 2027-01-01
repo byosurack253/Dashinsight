@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card, Header, PrimaryButton, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
@@ -73,6 +73,21 @@ export default function ImportScreen() {
       <Text style={styles.copy}>
         Add screenshots of earnings and order details. OCR runs on this device or in the browser. If a field is wrong, correct it before saving. Data stays local.
       </Text>
+      {Platform.OS === 'ios' ? (
+        <Text style={styles.copy}>iPhone cannot read another app's screen, so import is the path there.</Text>
+      ) : null}
+      {Platform.OS === 'android' ? (
+        <Link href="/live-capture" asChild>
+          <Pressable>
+            <Text style={styles.link}>Or start live screen capture on Android</Text>
+          </Pressable>
+        </Link>
+      ) : null}
+      {Platform.OS === 'web' ? (
+        <Text style={styles.copy}>
+          Live screen reading is not available in the browser. iPhone cannot read another app's screen, so import is the path there.
+        </Text>
+      ) : null}
       <View style={styles.thumbs}>
         {images.map((uri) => (
           <Image key={uri} source={{ uri }} style={styles.thumb} />
@@ -118,6 +133,7 @@ function Field({
 
 const styles = StyleSheet.create({
   copy: { color: colors.muted, lineHeight: 20 },
+  link: { color: colors.red, fontWeight: '700' },
   thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   thumb: { width: 72, height: 72, borderRadius: 10, backgroundColor: colors.card },
   add: {

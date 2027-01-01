@@ -11,6 +11,7 @@ const ITEMS = [
   { href: '/time', title: 'Time Optimization', copy: 'See dash time, active time, and hourly pace.', icon: 'speedometer-outline' },
   { href: '/reports', title: 'Reports & Exports', copy: 'Generate income reports for taxes and tracking.', icon: 'document-text-outline' },
   { href: '/import', title: 'Import Screenshots', copy: 'Pick screenshots and extract earnings with OCR.', icon: 'images-outline' },
+  { href: '/live-capture', title: 'Live Screen Capture', copy: 'Android: start a share and OCR the screen. iPhone uses import.', icon: 'phone-portrait-outline' },
 ] as const;
 
 export default function MoreScreen() {

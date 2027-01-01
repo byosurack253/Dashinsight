@@ -1,5 +1,5 @@
 export type DeliveryStatus = 'completed' | 'cancelled';
-export type DataSource = 'sample' | 'import' | 'manual';
+export type DataSource = 'sample' | 'import' | 'manual' | 'capture';
 export type Period = 'day' | 'week' | 'month' | 'year';
 export type MerchantSort = 'earnings' | 'deliveries' | 'tip';
 
