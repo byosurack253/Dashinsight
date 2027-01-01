@@ -61,6 +61,7 @@ export default function ImportScreen() {
         total,
         status: 'completed',
         source: 'import',
+        area: draft.area?.trim() || undefined,
       };
     });
     await addDeliveries(deliveries);
@@ -101,6 +102,7 @@ export default function ImportScreen() {
         <Card key={`${draft.imageUri}-${index}`}>
           <Text style={styles.reviewTitle}>Review extracted fields</Text>
           <Field label="Merchant" value={draft.merchant} onChange={(merchant) => updateDraft(index, { merchant })} />
+          <Field label="Area" value={draft.area ?? ''} onChange={(area) => updateDraft(index, { area })} />
           <Field label="Date" value={draft.date} onChange={(date) => updateDraft(index, { date })} />
           <Field label="Time" value={draft.time} onChange={(time) => updateDraft(index, { time })} />
           <Field label="DoorDash Pay" value={draft.basePay} onChange={(basePay) => updateDraft(index, { basePay })} />

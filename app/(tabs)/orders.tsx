@@ -1,7 +1,7 @@
 import { Link } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Card, DateRangeBar, Header, SampleBanner, Screen } from '@/components/ui';
+import { Card, DateRangeBar, Header, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
 import { statsForRange } from '@/lib/analytics';
@@ -46,7 +46,6 @@ export default function OrdersScreen() {
         }
       />
       <DateRangeBar />
-      <SampleBanner />
       {filtersOpen ? (
         <Card>
           <TextInput

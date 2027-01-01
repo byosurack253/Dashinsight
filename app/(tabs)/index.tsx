@@ -2,7 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LineChart } from '@/components/charts';
-import { Card, DateRangeBar, Header, SampleBanner, Screen } from '@/components/ui';
+import { Card, DateRangeBar, Header, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
 import { earningsByDate, statsForRange } from '@/lib/analytics';
@@ -25,7 +25,9 @@ export default function DashboardScreen() {
     <Screen>
       <Header title="Dashboard" />
       <DateRangeBar period="week" />
-      <SampleBanner />
+      {data.deliveries.length === 0 ? (
+        <Text style={styles.empty}>No earnings yet. Import screenshots or scan an offer to start.</Text>
+      ) : null}
       <LinearGradient colors={['#FF2A36', '#C4101C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <Text style={styles.heroLabel}>Total Earnings</Text>
         <Text style={styles.heroValue}>{money(stats.totalEarnings)}</Text>
@@ -160,4 +162,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   liveText: { color: colors.text, fontWeight: '800', fontSize: 16 },
+  empty: { color: colors.muted, lineHeight: 20 },
 });

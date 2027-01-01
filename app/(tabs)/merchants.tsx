@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Card, DateRangeBar, Header, SampleBanner, Screen } from '@/components/ui';
+import { Card, DateRangeBar, Header, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
 import { merchantRows } from '@/lib/analytics';
@@ -16,7 +16,6 @@ export default function MerchantsScreen() {
     <Screen>
       <Header title="Merchants" />
       <DateRangeBar />
-      <SampleBanner />
       <View style={styles.sortRow}>
         {(
           [

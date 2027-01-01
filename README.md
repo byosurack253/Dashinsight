@@ -13,7 +13,10 @@ Local earnings tracker for DoorDash drivers. DashInsight helps you track earning
 - Free tier: dashboard, order history, and screenshot import. No ads.
 - Compact layout for split screen beside another app
 - Local persistence (SQLite on native, durable local storage on web)
-- Sample week seeded on first launch so every screen has data
+- Account sign-in with email, Google, and Apple. First launch starts at zero until the driver imports or scans.
+- Earnings stay on device and belong to the signed-in account
+- Hotspots: optional anonymous area and time reports. The screen shows area, recent order count, and how fresh the report is. It does not show another driver's identity, account, or exact route.
+- Screen headers sit below the status bar and camera cutout
 
 ## Run
 
@@ -59,4 +62,20 @@ What a store listing still needs before real charges can run is in [STORE.md](ST
 
 ## Privacy
 
-No DoorDash login. No marketplace automation. Imported screenshots, camera photos, live frames, and extracted earnings stay in local storage.
+No DoorDash login. No marketplace automation. Imported screenshots, camera photos, live frames, and extracted earnings stay in local storage for the signed-in account.
+
+## Accounts
+
+Email accounts are created on this device. The password is hashed before it is stored. A wrong password does not sign in.
+
+Google sign-in uses the real Google authorization flow and verifies the identity token on the server. It needs `GOOGLE_CLIENT_ID` on the auth server. The client id is not a password, and it is not bundled into the app.
+
+Apple sign-in uses Sign in with Apple on iPhone when that device supports it, and the Apple web flow elsewhere. The server verifies Apple's identity token. Web and Android need `APPLE_SERVICE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY` on the auth server. The private key stays on the server.
+
+If those credentials are missing, DashInsight does not create a Google or Apple session. The installed Android APK can create and use an email account offline. Google and Apple on that APK also need a reachable auth server, because the phone cannot verify those providers by itself.
+
+## Hotspots
+
+Sharing is off until the driver turns it on. A report contains only a neighborhood or area name and a time rounded to 15 minutes. DashInsight rejects street addresses and does not send the account, email, merchant, pay, or route.
+
+The web preview stores those reports through `/hotspot-feed` on the local DashInsight server, and the Hotspots screen reads them back. The installed Android APK cannot reach this development server. Live hotspots on a phone still need that shared service hosted at a public HTTPS URL the app can call. Until then, the Hotspots screen says the service is not reachable, and a report stays on the device.

@@ -1,7 +1,5 @@
 import type { DateRange, Period } from './types';
 
-export const SAMPLE_WEEK: DateRange = { start: '2024-05-13', end: '2024-05-19' };
-
 export function parseISODate(value: string): Date {
   const [year, month, day] = value.split('-').map(Number);
   return new Date(year, month - 1, day);

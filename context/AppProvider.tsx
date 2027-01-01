@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { SAMPLE_WEEK, rangeForPeriod } from '@/lib/dates';
-import { clearAllData, loadData, resetToSample, saveData } from '@/lib/storage';
+import { useAuth } from '@/context/AuthProvider';
+import { rangeForPeriod, toISODate } from '@/lib/dates';
+import { orderTimestamp, readHotspotOptIn, shareHotspotReport } from '@/lib/hotspots';
+import { clearAllData, loadData, saveData } from '@/lib/storage';
+import { emptyData } from '@/lib/seed';
 import type { AppData, DateRange, Delivery, Goals, Period } from '@/lib/types';
 
 interface AppContextValue {
@@ -12,18 +15,22 @@ interface AppContextValue {
   setRange: (range: DateRange) => void;
   addDeliveries: (deliveries: Delivery[]) => Promise<void>;
   updateGoals: (goals: Goals) => Promise<void>;
-  restoreSample: () => Promise<void>;
-  clearSample: () => Promise<void>;
+  clearEarnings: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+function currentWeek(): DateRange {
+  return rangeForPeriod(toISODate(new Date()), 'week');
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
+  const { ready: authReady, session } = useAuth();
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<AppData | null>(null);
   const [period, setPeriodState] = useState<Period>('week');
-  const [range, setRangeState] = useState<DateRange>(SAMPLE_WEEK);
-  const [anchor, setAnchor] = useState(SAMPLE_WEEK.end);
+  const [range, setRangeState] = useState<DateRange>(currentWeek);
+  const [anchor, setAnchor] = useState(toISODate(new Date()));
 
   const setRange = useCallback((next: DateRange) => {
     setRangeState(next);
@@ -31,22 +38,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
+    if (!session) {
+      setData(emptyData());
+      setReady(true);
+      return;
+    }
+    setReady(false);
     loadData()
       .then((loaded) => {
         setData(loaded);
         setReady(true);
       })
       .catch(() => {
-        setData({
-          deliveries: [],
-          offers: [],
-          sessions: [],
-          goals: { weeklyEarnings: 1200, weeklyDeliveries: 90, dailyEarnings: 160 },
-          sampleLoaded: false,
-        });
+        setData(emptyData());
         setReady(true);
       });
-  }, []);
+  }, [authReady, session]);
 
   const persist = useCallback(async (next: AppData) => {
     setData(next);
@@ -75,10 +83,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...data,
         deliveries: [...deliveries, ...data.deliveries],
         offers: [...offers, ...data.offers],
-        sampleLoaded: data.sampleLoaded,
+        sampleLoaded: false,
       });
+      if (session && (await readHotspotOptIn(session.accountId))) {
+        for (const delivery of deliveries) {
+          if (!delivery.area) continue;
+          await shareHotspotReport(delivery.area, orderTimestamp(delivery.date, delivery.time));
+        }
+      }
     },
-    [data, persist],
+    [data, persist, session],
   );
 
   const updateGoals = useCallback(
@@ -89,15 +103,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [data, persist],
   );
 
-  const restoreSample = useCallback(async () => {
-    const seeded = await resetToSample();
-    setData(seeded);
-    setPeriodState('week');
-    setRange(SAMPLE_WEEK);
-    setAnchor(SAMPLE_WEEK.end);
-  }, [setRange]);
-
-  const clearSample = useCallback(async () => {
+  const clearEarnings = useCallback(async () => {
     const empty = await clearAllData();
     setData(empty);
   }, []);
@@ -113,10 +119,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setRange,
       addDeliveries,
       updateGoals,
-      restoreSample,
-      clearSample,
+      clearEarnings,
     };
-  }, [ready, data, range, period, setPeriod, addDeliveries, updateGoals, restoreSample, clearSample]);
+  }, [ready, data, range, period, setPeriod, addDeliveries, updateGoals, clearEarnings]);
 
   if (!value) return null;
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

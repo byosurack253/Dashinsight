@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Card, Header, SampleBanner, Screen } from '@/components/ui';
+import { Card, Header, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { useEntitlement } from '@/context/EntitlementProvider';
 
 const ITEMS = [
+  { href: '/account', title: 'Account', copy: 'See the signed-in account or sign out.', icon: 'person-outline', pro: false },
   { href: '/pro', title: 'DashInsight Pro', copy: '$7.99 a month or $59.99 a year. 7-day trial. No ads.', icon: 'star-outline', pro: false },
+  { href: '/hotspots', title: 'Hotspots', copy: 'See anonymous recent order areas. Sharing is opt-in.', icon: 'flame-outline', pro: false },
   { href: '/peak-times', title: 'Peak Times', copy: 'Find your best days and peak earning hours.', icon: 'time-outline', pro: false },
   { href: '/goals', title: 'Goals & Progress', copy: 'Track weekly goals and completed deliveries.', icon: 'flag-outline', pro: false },
   { href: '/tips', title: 'Tip Insights', copy: 'Analyze tips, tip rate, and high tippers.', icon: 'cash-outline', pro: false },
@@ -22,7 +24,6 @@ export default function MoreScreen() {
   return (
     <Screen>
       <Header title="More" />
-      <SampleBanner />
       <Text style={styles.tagline}>Know Your Dash. Maximize Every Mile.</Text>
       <Text style={styles.plan}>{isPro ? 'Pro is on. No ads.' : 'Free plan. Dashboard, orders, and screenshot import stay available. No ads.'}</Text>
       {ITEMS.map((item) => (

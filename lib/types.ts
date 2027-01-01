@@ -14,6 +14,7 @@ export interface Delivery {
   status: DeliveryStatus;
   source: DataSource;
   notes?: string;
+  area?: string;
 }
 
 export interface Offer {
@@ -94,6 +95,7 @@ export interface ExtractedFields {
   activeTime: string;
   rawText: string;
   imageUri: string;
+  area?: string;
 }
 
 export interface RangeStats {

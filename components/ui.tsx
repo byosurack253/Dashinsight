@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
 import { type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, phoneMaxWidth, radius, spacing } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
 import { formatRangeLabel, shiftRange } from '@/lib/dates';
@@ -9,8 +10,9 @@ import type { Period } from '@/lib/types';
 
 export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const compact = width < 420;
-  const scrollStyle = [styles.scroll, compact && styles.scrollCompact];
+  const scrollStyle = [styles.scroll, compact && styles.scrollCompact, { paddingTop: insets.top + (compact ? spacing.sm : spacing.lg) }];
   const body = scroll ? (
     <ScrollView contentContainerStyle={scrollStyle} showsVerticalScrollIndicator={false}>
       {children}
@@ -74,25 +76,6 @@ export function DateRangeBar({ period }: { period?: Period }) {
   );
 }
 
-export function SampleBanner() {
-  const { data, restoreSample, clearSample } = useApp();
-  if (!data.sampleLoaded) return null;
-  return (
-    <View style={styles.banner}>
-      <Text style={styles.bannerText}>
-        Sample week loaded for May 13-19, 2024. Import screenshots to replace this data.
-      </Text>
-      <View style={styles.bannerActions}>
-        <Pressable onPress={restoreSample}>
-          <Text style={styles.bannerLink}>Restore sample</Text>
-        </Pressable>
-        <Pressable onPress={clearSample}>
-          <Text style={styles.bannerLink}>Clear sample</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
 
 export function Card({ children, style }: { children: ReactNode; style?: object }) {
   return <View style={[styles.card, style]}>{children}</View>;

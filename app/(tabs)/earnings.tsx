@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { BarChart } from '@/components/charts';
-import { Card, DateRangeBar, Header, PeriodTabs, SampleBanner, Screen } from '@/components/ui';
+import { Card, DateRangeBar, Header, PeriodTabs, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { useApp } from '@/context/AppProvider';
 import { earningsByDate, statsForRange } from '@/lib/analytics';
@@ -26,7 +26,6 @@ export default function EarningsScreen() {
       <Header title="Earnings" />
       <DateRangeBar />
       <PeriodTabs value={period} onChange={setPeriod} />
-      <SampleBanner />
       <Card>
         <Text style={styles.kicker}>Total Earnings</Text>
         <Text style={styles.total}>{money(stats.totalEarnings)}</Text>

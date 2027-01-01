@@ -1,41 +1,49 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { buildSampleData, emptyData } from './seed';
+import { emptyData } from './seed';
 import type { AppData } from './types';
 
-const STORAGE_KEY = 'dashinsight.local.v2';
+let activeAccountId: string | null = null;
+
+export function setStorageAccount(accountId: string | null) {
+  activeAccountId = accountId;
+}
+
+function storageKey() {
+  return activeAccountId ? `dashinsight.account.${activeAccountId}.v1` : 'dashinsight.account.signed-out.v1';
+}
 
 async function readRaw(): Promise<string | null> {
-  return AsyncStorage.getItem(STORAGE_KEY);
+  return AsyncStorage.getItem(storageKey());
 }
 
 async function writeRaw(value: string): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, value);
+  await AsyncStorage.setItem(storageKey(), value);
 }
 
 export async function loadData(): Promise<AppData> {
   const raw = await readRaw();
   if (!raw) {
-    const seeded = buildSampleData();
-    await saveData(seeded);
-    return seeded;
+    const empty = emptyData();
+    await saveData(empty);
+    return empty;
   }
   try {
-    return JSON.parse(raw) as AppData;
+    const parsed = JSON.parse(raw) as AppData;
+    if (parsed.sampleLoaded) {
+      const empty = emptyData();
+      await saveData(empty);
+      return empty;
+    }
+    return parsed;
   } catch {
-    const seeded = buildSampleData();
-    await saveData(seeded);
-    return seeded;
+    const empty = emptyData();
+    await saveData(empty);
+    return empty;
   }
 }
 
 export async function saveData(data: AppData): Promise<void> {
-  await writeRaw(JSON.stringify(data));
-}
-
-export async function resetToSample(): Promise<AppData> {
-  const seeded = buildSampleData();
-  await saveData(seeded);
-  return seeded;
+  await writeRaw(JSON.stringify({ ...data, sampleLoaded: false }));
 }
 
 export async function clearAllData(): Promise<AppData> {

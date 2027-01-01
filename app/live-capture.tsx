@@ -84,6 +84,7 @@ function LiveCaptureBody() {
       total,
       status: 'completed',
       source: 'capture',
+      area: draft.area?.trim() || undefined,
     };
     await addDeliveries([delivery]);
     router.replace('/(tabs)/orders');
@@ -132,6 +133,7 @@ function LiveCaptureBody() {
           <Text style={styles.title}>Review extracted fields</Text>
           {draft.imageUri ? <Image source={{ uri: draft.imageUri }} style={[styles.preview, compact && styles.previewCompact]} /> : null}
           <Field label="Merchant" value={draft.merchant} onChange={(merchant) => setDraft({ ...draft, merchant })} />
+          <Field label="Area" value={draft.area ?? ''} onChange={(area) => setDraft({ ...draft, area })} />
           <Field label="Date" value={draft.date} onChange={(date) => setDraft({ ...draft, date })} />
           <Field label="Time" value={draft.time} onChange={(time) => setDraft({ ...draft, time })} />
           <Field label="DoorDash Pay" value={draft.basePay} onChange={(basePay) => setDraft({ ...draft, basePay })} />

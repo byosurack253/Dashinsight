@@ -1,9 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { buildSampleData, emptyData } from './seed';
+import { emptyData } from './seed';
 import type { AppData } from './types';
 
-const STORAGE_KEY = 'dashinsight.local.v2';
+let activeAccountId: string | null = null;
+
+export function setStorageAccount(accountId: string | null) {
+  activeAccountId = accountId;
+}
+
+function storageKey() {
+  return activeAccountId ? `dashinsight.account.${activeAccountId}.v1` : 'dashinsight.account.signed-out.v1';
+}
 
 type SqliteDb = {
   execAsync: (sql: string) => Promise<void>;
@@ -31,45 +39,45 @@ async function getSqlite(): Promise<SqliteDb | null> {
 async function readRaw(): Promise<string | null> {
   const db = await getSqlite();
   if (db) {
-    const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', [STORAGE_KEY]);
+    const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', [storageKey()]);
     return row?.value ?? null;
   }
-  return AsyncStorage.getItem(STORAGE_KEY);
+  return AsyncStorage.getItem(storageKey());
 }
 
 async function writeRaw(value: string): Promise<void> {
   const db = await getSqlite();
   if (db) {
-    await db.runAsync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', [STORAGE_KEY, value]);
+    await db.runAsync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', [storageKey(), value]);
     return;
   }
-  await AsyncStorage.setItem(STORAGE_KEY, value);
+  await AsyncStorage.setItem(storageKey(), value);
 }
 
 export async function loadData(): Promise<AppData> {
   const raw = await readRaw();
   if (!raw) {
-    const seeded = buildSampleData();
-    await saveData(seeded);
-    return seeded;
+    const empty = emptyData();
+    await saveData(empty);
+    return empty;
   }
   try {
-    return JSON.parse(raw) as AppData;
+    const parsed = JSON.parse(raw) as AppData;
+    if (parsed.sampleLoaded) {
+      const empty = emptyData();
+      await saveData(empty);
+      return empty;
+    }
+    return parsed;
   } catch {
-    const seeded = buildSampleData();
-    await saveData(seeded);
-    return seeded;
+    const empty = emptyData();
+    await saveData(empty);
+    return empty;
   }
 }
 
 export async function saveData(data: AppData): Promise<void> {
-  await writeRaw(JSON.stringify(data));
-}
-
-export async function resetToSample(): Promise<AppData> {
-  const seeded = buildSampleData();
-  await saveData(seeded);
-  return seeded;
+  await writeRaw(JSON.stringify({ ...data, sampleLoaded: false }));
 }
 
 export async function clearAllData(): Promise<AppData> {
