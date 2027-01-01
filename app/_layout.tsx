@@ -30,6 +30,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="import" />
           <Stack.Screen name="live-capture" />
+          <Stack.Screen name="scan-offer" />
           <Stack.Screen name="peak-times" />
           <Stack.Screen name="goals" />
           <Stack.Screen name="tips" />

@@ -50,6 +50,31 @@ export interface DateRange {
   end: string;
 }
 
+export interface OfferScan {
+  merchant: string;
+  pay: string;
+  miles: string;
+  minutes: string;
+  pickup: string;
+  dropoff: string;
+  rawText: string;
+  imageUri: string;
+}
+
+export interface OfferScore {
+  recommendation: 'good' | 'borderline' | 'skip';
+  pay: number;
+  miles: number;
+  minutes: number;
+  perMile: number;
+  perHour: number;
+  historyPay: number;
+  historyHourly: number;
+  merchantAvg: number;
+  trafficIncluded: boolean;
+  reasons: string[];
+}
+
 export interface ExtractedFields {
   merchant: string;
   date: string;

@@ -41,7 +41,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "DashInsight uses screenshots you pick to extract earnings on this device."
+          "photosPermission": "DashInsight uses screenshots you pick to extract earnings on this device.",
+          "cameraPermission": "DashInsight uses the camera to read a DoorDash offer shown on another phone."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "DashInsight uses the camera to read a DoorDash offer shown on another phone."
         }
       ]
     ],

@@ -62,9 +62,14 @@ export default function DashboardScreen() {
         </View>
       </Card>
 
-      <Link href="/import" asChild>
+      <Link href="/scan-offer" asChild>
         <Pressable style={styles.importBtn}>
-          <Text style={styles.importText}>Import Screenshots</Text>
+          <Text style={styles.importText}>Scan Offer</Text>
+        </Pressable>
+      </Link>
+      <Link href="/import" asChild>
+        <Pressable style={styles.liveBtn}>
+          <Text style={styles.liveText}>Import Screenshots</Text>
         </Pressable>
       </Link>
       <Link href="/live-capture" asChild>

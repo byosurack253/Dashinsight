@@ -10,6 +10,7 @@ const ITEMS = [
   { href: '/tips', title: 'Tip Insights', copy: 'Analyze tips, tip rate, and high tippers.', icon: 'cash-outline' },
   { href: '/time', title: 'Time Optimization', copy: 'See dash time, active time, and hourly pace.', icon: 'speedometer-outline' },
   { href: '/reports', title: 'Reports & Exports', copy: 'Generate income reports for taxes and tracking.', icon: 'document-text-outline' },
+  { href: '/scan-offer', title: 'Scan Offer', copy: 'Photograph a live offer on another phone and score the deal.', icon: 'camera-outline' },
   { href: '/import', title: 'Import Screenshots', copy: 'Pick screenshots and extract earnings with OCR.', icon: 'images-outline' },
   { href: '/live-capture', title: 'Live Screen Capture', copy: 'Android: start a share and OCR the screen. iPhone uses import.', icon: 'phone-portrait-outline' },
 ] as const;

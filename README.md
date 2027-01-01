@@ -1,12 +1,13 @@
 # DashInsight
 
-Local earnings tracker for DoorDash drivers. DashInsight helps you track earnings, tips, time, and merchant performance from screenshots you import. On Android, you can also start a live screen share and OCR the frames. It does not sign into DoorDash, launch DoorDash, or accept or decline offers. Data stays on device.
+Local earnings tracker for DoorDash drivers. DashInsight helps you track earnings, tips, time, and merchant performance from screenshots you import. On Android, you can also start a live screen share and OCR the frames. You can point the camera at another phone showing a live offer and score whether the deal is worth taking. It does not sign into DoorDash, launch DoorDash, or accept or decline offers. Data stays on device.
 
 ## Features
 
 - Dashboard, Earnings, Orders, Merchants, and More
 - Peak Times, Goals, Tip Insights, Time Optimization, and Reports
 - Screenshot import with on-device / in-browser OCR
+- Camera offer scan with good / borderline / skip scoring
 - Android live screen capture with MediaProjection, started by the driver
 - Compact layout for split screen beside another app
 - Local persistence (SQLite on native, durable local storage on web)
@@ -33,6 +34,10 @@ On web, DashInsight runs Tesseract.js in the browser against screenshots you pic
 
 On Android live capture, DashInsight uses on-device ML Kit text recognition on frames from the share you started. The system capture indicator stays visible. iPhone cannot read another app's screen, so import is the path there. The browser also cannot read another app's screen.
 
+## Offer scoring
+
+Scan Offer reads pay, miles, estimated time, merchant, and pickup or dropoff if visible. It scores dollars per mile, dollars per hour, and your stored earnings history. If no live traffic or maps API key is available, traffic is left out and the score says so. You still accept or decline in DoorDash.
+
 ## Privacy
 
-No DoorDash login. No marketplace automation. Imported screenshots, live frames, and extracted earnings stay in local storage.
+No DoorDash login. No marketplace automation. Imported screenshots, camera photos, live frames, and extracted earnings stay in local storage.
