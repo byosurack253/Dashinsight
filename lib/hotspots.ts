@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { authUrl } from '@/lib/authApi';
+import { authHeaders, authUrl } from '@/lib/authApi';
 
 export interface HotspotSummary {
   area: string;
@@ -58,7 +58,7 @@ export async function shareHotspotReport(area: string, occurredAt: string): Prom
   try {
     const response = await fetch(authUrl('/hotspot-feed'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ area, occurredAt, lat: location?.lat, lon: location?.lon }),
     });
     const body = (await response.json()) as { ok?: boolean; reason?: string };

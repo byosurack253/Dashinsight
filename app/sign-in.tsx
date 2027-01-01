@@ -1,9 +1,7 @@
-import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
-import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Card, Header, Screen } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useAuth } from '@/context/AuthProvider';
@@ -13,12 +11,10 @@ WebBrowser.maybeCompleteAuthSession();
 
 interface AuthConfig {
   google: { available: boolean; clientId: string | null; missing: string[] };
-  apple: { available: boolean; serviceId: string | null; missing: string[] };
 }
 
 export default function SignInScreen() {
   const { createAccount, signIn, completeProviderSignIn } = useAuth();
-  const params = useLocalSearchParams<{ apple_nonce?: string; apple_error?: string }>();
   const [mode, setMode] = useState<'signin' | 'create'>('create');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,27 +31,10 @@ export default function SignInScreen() {
       })
       .catch(() => {
         setConfigError(
-          'Google and Apple sign-in need the DashInsight auth server. This install cannot reach it, and those providers also need store credentials.',
+          'Google sign-in needs the DashInsight auth server. This install cannot reach it, and Google also needs a client id.',
         );
       });
   }, []);
-
-  useEffect(() => {
-    const nonce = typeof params.apple_nonce === 'string' ? params.apple_nonce : '';
-    const appleError = typeof params.apple_error === 'string' ? params.apple_error : '';
-    if (appleError) setMessage(appleError);
-    if (!nonce) return;
-    fetch(authUrl(`/auth-apple-result?nonce=${encodeURIComponent(nonce)}`))
-      .then(async (response) => {
-        const body = (await response.json()) as { ok?: boolean; subject?: string; email?: string | null; reason?: string };
-        if (!body.ok || !body.subject) {
-          setMessage(body.reason || 'Apple sign-in was not verified.');
-          return;
-        }
-        await completeProviderSignIn('apple', body.subject, body.email ?? null);
-      })
-      .catch(() => setMessage('Apple sign-in could not be verified.'));
-  }, [params.apple_nonce, params.apple_error, completeProviderSignIn]);
 
   async function submitEmail() {
     setBusy(true);
@@ -74,84 +53,6 @@ export default function SignInScreen() {
     setMessage('');
     const missing = config?.google.missing?.join(', ') || 'GOOGLE_CLIENT_ID';
     setMessage(`Google sign-in is not available. Missing: ${missing}.`);
-  }
-
-  async function signInApple() {
-    setMessage('');
-    if (Platform.OS === 'ios') {
-      try {
-        const available = await AppleAuthentication.isAvailableAsync();
-        if (!available) {
-          setMessage('Sign in with Apple is not available on this device.');
-          return;
-        }
-        const credential = await AppleAuthentication.signInAsync({
-          requestedScopes: [
-            AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-            AppleAuthentication.AppleAuthenticationScope.EMAIL,
-          ],
-        });
-        if (!credential.identityToken) {
-          setMessage('Apple did not return an identity token. Sign-in did not complete.');
-          return;
-        }
-        const response = await fetch(authUrl('/auth-apple'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ identityToken: credential.identityToken }),
-        });
-        const body = (await response.json()) as { ok?: boolean; subject?: string; email?: string | null; reason?: string };
-        if (!body.ok || !body.subject) {
-          setMessage(body.reason || 'Apple sign-in was not verified.');
-          return;
-        }
-        await completeProviderSignIn('apple', body.subject, body.email ?? credential.email ?? null);
-      } catch (error) {
-        setMessage(error instanceof Error ? error.message : 'Apple sign-in did not complete.');
-      }
-      return;
-    }
-
-    const missing = config?.apple.missing?.length
-      ? config.apple.missing.join(', ')
-      : 'APPLE_SERVICE_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY';
-    if (!config?.apple.available || !config.apple.serviceId) {
-      setMessage(`Apple sign-in is not available. Missing: ${missing}.`);
-      return;
-    }
-
-    const origin = Platform.OS === 'web' ? window.location.origin : authUrl('').replace(/\/$/, '');
-    const redirectUri = `${origin}/auth-apple-callback`;
-    const authorize = new URL('https://appleid.apple.com/auth/authorize');
-    authorize.searchParams.set('client_id', config.apple.serviceId);
-    authorize.searchParams.set('redirect_uri', redirectUri);
-    authorize.searchParams.set('response_type', 'code id_token');
-    authorize.searchParams.set('response_mode', 'form_post');
-    authorize.searchParams.set('scope', 'name email');
-    authorize.searchParams.set('state', origin);
-    if (Platform.OS === 'web') {
-      window.location.assign(authorize.toString());
-      return;
-    }
-    const result = await WebBrowser.openAuthSessionAsync(authorize.toString(), `${origin}/sign-in`);
-    if (result.type !== 'success' || !result.url) {
-      setMessage('Apple sign-in did not complete.');
-      return;
-    }
-    const returned = new URL(result.url);
-    const nonce = returned.searchParams.get('apple_nonce');
-    const appleError = returned.searchParams.get('apple_error');
-    if (appleError || !nonce) {
-      setMessage(appleError || 'Apple sign-in did not complete.');
-      return;
-    }
-    const response = await fetch(authUrl(`/auth-apple-result?nonce=${encodeURIComponent(nonce)}`));
-    const body = (await response.json()) as { ok?: boolean; subject?: string; email?: string | null; reason?: string };
-    if (!body.ok || !body.subject) {
-      setMessage(body.reason || 'Apple sign-in was not verified.');
-      return;
-    }
-    await completeProviderSignIn('apple', body.subject, body.email ?? null);
   }
 
   return (
@@ -200,16 +101,9 @@ export default function SignInScreen() {
         </Pressable>
       )}
 
-      <Pressable style={styles.secondary} onPress={() => void signInApple()}>
-        <Text style={styles.secondaryText}>Continue with Apple</Text>
-      </Pressable>
-
       {configError ? <Text style={styles.note}>{configError}</Text> : null}
       {config && !config.google.available ? (
         <Text style={styles.note}>Google sign-in needs {config.google.missing.join(', ')} on the auth server.</Text>
-      ) : null}
-      {config && !config.apple.available ? (
-        <Text style={styles.note}>Apple sign-in needs {config.apple.missing.join(', ')} on the auth server.</Text>
       ) : null}
       {message ? <Text style={styles.message}>{message}</Text> : null}
     </Screen>
@@ -222,7 +116,12 @@ function GoogleSignInButton({
   onError,
 }: {
   clientId: string;
-  onSignedIn: (provider: 'google' | 'apple', subject: string, email: string | null) => Promise<void>;
+  onSignedIn: (
+    provider: 'google',
+    subject: string,
+    email: string | null,
+    server?: { accountId?: string; token?: string },
+  ) => Promise<void>;
   onError: (message: string) => void;
 }) {
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
@@ -248,12 +147,22 @@ function GoogleSignInButton({
       body: JSON.stringify({ idToken }),
     })
       .then(async (result) => {
-        const body = (await result.json()) as { ok?: boolean; subject?: string; email?: string | null; reason?: string };
-        if (!body.ok || !body.subject) {
+        const body = (await result.json()) as {
+          ok?: boolean;
+          subject?: string;
+          accountId?: string;
+          token?: string;
+          email?: string | null;
+          reason?: string;
+        };
+        if (!body.ok || !(body.subject || body.accountId) || !body.token) {
           onError(body.reason || 'Google sign-in was not verified.');
           return;
         }
-        await onSignedIn('google', body.subject, body.email ?? null);
+        await onSignedIn('google', body.subject || body.accountId || '', body.email ?? null, {
+          accountId: body.accountId,
+          token: body.token,
+        });
       })
       .catch(() => onError('Google sign-in could not be verified.'));
   }, [response, onError, onSignedIn]);

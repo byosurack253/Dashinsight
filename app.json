@@ -9,8 +9,7 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.dashinsight.local",
-      "usesAppleSignIn": true
+      "bundleIdentifier": "app.dashinsight.local"
     },
     "android": {
       "package": "app.dashinsight.local",
@@ -59,7 +58,6 @@
         }
       ],
       "expo-secure-store",
-      "expo-apple-authentication",
       [
         "expo-location",
         {

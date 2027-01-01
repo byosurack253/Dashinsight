@@ -14,7 +14,7 @@ Local earnings tracker for DoorDash drivers. DashInsight helps you track earning
 - Free tier: dashboard, order history, screenshot import, and weekly profit. No ads.
 - Compact layout for split screen beside another app
 - Local persistence (SQLite on native, durable local storage on web)
-- Account sign-in with email, Google, and Apple. First launch starts at zero until the driver imports or scans.
+- Account sign-in with email and Google. First launch starts at zero until the driver imports or scans.
 - Earnings stay on device and belong to the signed-in account
 - Hotspots: optional anonymous area and time reports. The screen shows area, recent order count, and how fresh the report is. It does not show another driver's identity, account, or exact route.
 - Screen headers sit below the status bar and camera cutout
@@ -44,7 +44,7 @@ On Android live capture, DashInsight uses on-device ML Kit text recognition on f
 
 ## Offer scoring
 
-Scan Offer reads pay, miles, estimated time, merchant, and pickup or dropoff if visible. It scores dollars per mile, dollars per hour, and your stored earnings history. When `TOMTOM_API_KEY` is set on the server and pickup and dropoff can be geocoded, DashInsight asks TomTom for a traffic-aware route, then scores with the traffic-adjusted time and dollars per hour. The key is read only from that server environment variable. If the key is unset, or geocoding or routing fails, the score uses the offer's own time and says traffic was not included. You still accept or decline in DoorDash.
+Scan Offer reads pay, miles, estimated time, merchant, and pickup or dropoff if visible. It scores dollars per mile, dollars per hour, and your stored earnings history. When `TOMTOM_API_KEY` is set on the server and pickup and dropoff can be geocoded, DashInsight asks TomTom for a traffic-aware route, then scores with the traffic-adjusted time and dollars per hour. The traffic route requires a signed-in server session. The key is read only from that server environment variable. If the key is unset, or geocoding or routing fails, the score uses the offer's own time and says traffic was not included. You still accept or decline in DoorDash.
 
 ## Pro subscription
 
@@ -67,16 +67,14 @@ No DoorDash login. No marketplace automation. Imported screenshots, camera photo
 
 ## Accounts
 
-Email accounts are created on this device. The password is hashed before it is stored. A wrong password does not sign in.
+Email accounts are created on the DashInsight server when that server is reachable. The password is hashed before it is stored. A wrong password does not sign in. If the server cannot be reached, the installed app can still create a local email account for on-device earnings.
 
 Google sign-in uses the real Google authorization flow and verifies the identity token on the server. It needs `GOOGLE_CLIENT_ID` on the auth server. The client id is not a password, and it is not bundled into the app.
 
-Apple sign-in uses Sign in with Apple on iPhone when that device supports it, and the Apple web flow elsewhere. The server verifies Apple's identity token. Web and Android need `APPLE_SERVICE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY` on the auth server. The private key stays on the server.
-
-If those credentials are missing, DashInsight does not create a Google or Apple session. The installed Android APK can create and use an email account offline. Google and Apple on that APK also need a reachable auth server, because the phone cannot verify those providers by itself.
+If `GOOGLE_CLIENT_ID` is missing, DashInsight does not create a Google session. The installed Android APK can create and use an email account offline. Google on that APK also needs a reachable auth server, because the phone cannot verify Google by itself.
 
 ## Hotspots
 
-Sharing is off until the driver turns it on. A report contains only a neighborhood or area name and a time rounded to 15 minutes. DashInsight rejects street addresses and does not send the account, email, merchant, pay, or route.
+Sharing is off until the driver turns it on. A report contains a neighborhood or area name, a time rounded to 15 minutes, and a rounded device location. DashInsight rejects street addresses and does not send the account, email, merchant, pay, or route. Shared writes need a signed-in server session.
 
 The web preview stores those reports through `/hotspot-feed` on the local DashInsight server, and the Hotspots screen reads them back. The installed Android APK cannot reach this development server. Live hotspots on a phone still need that shared service hosted at a public HTTPS URL the app can call. Until then, the Hotspots screen says the service is not reachable, and a report stays on the device.
