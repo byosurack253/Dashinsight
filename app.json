@@ -67,6 +67,9 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "apiOrigin": "https://dashinsight.apps.grok.bot"
     }
   }
 }
